@@ -32,6 +32,8 @@ PASTA = Path(os.environ.get("EQUIPE_PASTA", Path.home() / ".equipe"))
 SEGREDOS = Path(os.environ.get("EQUIPE_SEGREDOS", PASTA / "segredos.env"))
 CAIXAS = PASTA / "caixas"
 REPOS = PASTA / "repos"
+# Escolhas da pessoa que não são segredo (ex.: para onde abrir PR nos repos sem fluxo anotado).
+PREFERENCIAS = PASTA / "preferencias.json"
 
 
 def problemas() -> list[str]:
@@ -51,6 +53,18 @@ def problemas() -> list[str]:
     if subprocess.run(["docker", "image", "inspect", IMAGEM], capture_output=True).returncode != 0:
         faltando.append(f"falta a imagem {IMAGEM}: rode `equipe configurar` (ele monta a imagem)")
     return faltando
+
+
+def prs_padrao() -> list[str]:
+    """Para onde abrir PR nos repos sem fluxo de entrega anotado ("principal" = a branch padrão do repo).
+
+    Vazio = só o push. Escolhido no `equipe configurar`; dentro da caixa, chega por EQUIPE_PRS_PADRAO.
+    """
+    if "EQUIPE_PRS_PADRAO" in os.environ:
+        return [b for b in os.environ["EQUIPE_PRS_PADRAO"].split(",") if b]
+    if PREFERENCIAS.exists():
+        return json.loads(PREFERENCIAS.read_text()).get("prs_padrao", [])
+    return []
 
 
 def construir_imagem() -> int:
@@ -103,6 +117,7 @@ def _rodar(caixa_id: str, comando: list[str], montagens: list[str]) -> int:
         "--env-file", str(SEGREDOS),
         "-e", "HOME=/caixa/home",
         "-e", f"TZ={_fuso()}",  # o relógio da caixa no seu fuso (sem isso, é UTC)
+        "-e", f"EQUIPE_PRS_PADRAO={','.join(prs_padrao())}",  # o padrão de PR que você escolheu
         "--shm-size", "1g",  # o Chromium precisa de memória compartilhada
         "-v", f"{CAIXAS / caixa_id}:/caixa",
         *montagens,

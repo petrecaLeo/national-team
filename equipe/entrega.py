@@ -2,7 +2,8 @@
 
 - Faz o push da branch.
 - Abre um PR para cada branch de `plano.entrega.prs_para`, todos a partir da mesma branch.
-- Se o fluxo de entrega do repo não está anotado (`prs_para` vazio), não abre PR: o resumo traz o comando pronto.
+- Com `prs_para` vazio (o fluxo do repo, ou o padrão da pessoa, é não abrir PR), não abre: deixa o comando pronto.
+- Uma branch de destino que não existe no remoto é pulada, com aviso (ex.: o padrão diz stg e o repo não tem).
 - Guarda o resumo em .equipe/execucoes/<id>/resumo.md. Ele vira a descrição dos PRs e, na v2, o comentário do Jira.
 
 Credenciais: as do git e do gh de quem roda. Se GITHUB_TOKEN estiver no ambiente (a caixa Docker põe),
@@ -22,7 +23,8 @@ def entregar(estado: dict) -> dict:
     arquivo_resumo = pasta / "resumo.md"
     arquivo_resumo.write_text(resumo(estado), encoding="utf-8")
 
-    saida = {"branch": branch, "push": False, "prs": [], "comando": None, "erro": None, "resumo": str(arquivo_resumo.relative_to(repo))}
+    saida = {"branch": branch, "push": False, "prs": [], "pulados": [], "comando": None, "erro": None,
+             "resumo": str(arquivo_resumo.relative_to(repo))}
     if not estado["concluidas"]:
         saida["erro"] = "nenhuma etapa foi commitada, então não há o que entregar"
         return saida
@@ -39,6 +41,11 @@ def entregar(estado: dict) -> dict:
         return saida
 
     for base in entrega["prs_para"]:
+        existe = subprocess.run(["git", "ls-remote", "--exit-code", "--heads", "origin", base],
+                                cwd=repo, capture_output=True, env=env, timeout=60)
+        if existe.returncode != 0:
+            saida["pulados"].append(base)
+            continue
         pr = subprocess.run(
             ["gh", "pr", "create", "--base", base, "--head", branch, "--title", plano["tarefa"], "--body-file", str(arquivo_resumo)],
             cwd=repo, capture_output=True, text=True, env=env, timeout=120,
@@ -47,6 +54,8 @@ def entregar(estado: dict) -> dict:
             saida["prs"].append(pr.stdout.strip().splitlines()[-1])  # o gh imprime a URL do PR
         else:
             saida["prs"].append(f"(PR para {base} falhou: {(pr.stderr or pr.stdout).strip()[-300:]})")
+    if not saida["prs"]:
+        saida["comando"] = f"gh pr create --base {entrega['sai_de']} --head {branch}"
     return saida
 
 

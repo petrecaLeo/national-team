@@ -58,7 +58,9 @@ def avisar_no_terminal(evento: str, **d) -> None:
             elif d["prs"]:
                 texto = f"■ entrega: branch {d['branch']} enviada ao remoto · PRs: {' · '.join(d['prs'])}"
             else:
-                texto = f"■ entrega: branch {d['branch']} enviada ao remoto, sem PR (o fluxo de entrega deste repo não está anotado). Para abrir: {d['comando']}"
+                texto = f"■ entrega: branch {d['branch']} enviada ao remoto, sem PR. Para abrir: {d['comando']}"
+            if d.get("pulados"):
+                texto += f"\n   (pulei o PR para {', '.join(d['pulados'])}: não existe no remoto)"
             texto += f"\n   resumo em {d['resumo']}"
         case "pausa":
             texto = (

@@ -51,6 +51,9 @@ SEGURANCA = f"""   Onde ficam: em {caixa.SEGREDOS}, com permissão só para o se
    Para trocar um: rode `equipe configurar` de novo (Enter mantém o que já está guardado).
    Para apagar tudo: rm {caixa.SEGREDOS}"""
 
+# Para onde abrir PR nos repos sem fluxo anotado ("principal" = a branch padrão do repo; vazio = só o push).
+OPCOES_PR = {"1": ["principal"], "2": ["stg"], "3": ["principal", "stg"], "4": []}
+
 # Tamanho mínimo de cada segredo: pega o token que foi colado pela metade.
 MINIMO = {"CLAUDE_CODE_OAUTH_TOKEN": 90, "ANTHROPIC_API_KEY": 90, "GITHUB_TOKEN": 40}
 
@@ -84,6 +87,10 @@ def checar() -> int:
         _item("segredos da caixa", False,
               "a caixa não tem o seu login: precisa de um token do Claude, um do GitHub e do nome que assina os commits",
               "equipe configurar   (no seu terminal: ele explica cada um, pede com a digitação escondida e guarda)")
+
+    escolhido = caixa.PREFERENCIAS.exists() and "prs_padrao" in json.loads(caixa.PREFERENCIAS.read_text())
+    print(f"  {'✓' if escolhido else '·'} PRs nos repos sem fluxo anotado: {_descrever(caixa.prs_padrao())}"
+          + ("" if escolhido else " (o padrão; para escolher outro: equipe configurar)"))
 
     imagem_ok = docker_ok and subprocess.run(["docker", "image", "inspect", caixa.IMAGEM], capture_output=True).returncode == 0
     tudo_ok &= _item(f"imagem da caixa ({caixa.IMAGEM})", imagem_ok,
@@ -129,7 +136,22 @@ def configurar() -> int:
     print(f"\n✓ Guardado em {caixa.SEGREDOS} (só o seu usuário lê).")
 
     print("\n" + "─" * 70)
-    print(f"4. A imagem da caixa ({caixa.IMAGEM}): a caixa já montada, com Node, Chromium, Claude Code e o motor.")
+    print("4. Para onde a equipe abre os PRs no fim de cada tarefa.\n")
+    print("   Cada repo pode ter o próprio fluxo: na primeira tarefa num repo, o Deutner pergunta e anota,")
+    print("   e o fluxo anotado sempre vale. Esta resposta é o padrão para os repos que ainda não têm fluxo")
+    print("   anotado (por exemplo, quando só o Rodrigues trabalhou neles). A equipe nunca faz merge.\n")
+    print("   [1] a branch principal do repo (main ou master)")
+    print("   [2] stg")
+    print("   [3] a principal e a stg (um PR para cada)")
+    print("   [4] nenhuma: só faz o push e deixa o comando do PR pronto")
+    print("   Se o repo não tiver uma dessas branches, o PR dela é pulado, com aviso.\n")
+    atual = next((k for k, v in OPCOES_PR.items() if v == caixa.prs_padrao()), "4")
+    prs = OPCOES_PR[_escolha("   Qual vai ser o padrão?", list(OPCOES_PR), atual)]
+    caixa.PREFERENCIAS.write_text(json.dumps({"prs_padrao": prs}, indent=2) + "\n")
+    print(f"✓ Padrão: {_descrever(prs)}. Guardado em {caixa.PREFERENCIAS}.")
+
+    print("\n" + "─" * 70)
+    print(f"5. A imagem da caixa ({caixa.IMAGEM}): a caixa já montada, com Node, Chromium, Claude Code e o motor.")
     print("   Monta uma vez. Leva alguns minutos e ocupa uns 4 GB.\n")
     if subprocess.run(["docker", "image", "inspect", caixa.IMAGEM], capture_output=True).returncode == 0:
         print("   ✓ Já está montada.")
@@ -145,7 +167,7 @@ def configurar() -> int:
         print("\n✓ Atalho atualizado: agora acompanha as atualizações do plugin.")
     elif not atalho.exists():
         print("\n" + "─" * 70)
-        print(f"5. Atalho: para chamar `equipe` de qualquer pasta (o cron também usa), crio um em {atalho.parent}.\n")
+        print(f"6. Atalho: para chamar `equipe` de qualquer pasta (o cron também usa), crio um em {atalho.parent}.\n")
         if _escolha("   Criar?", ["s", "n"], "s") == "s":
             _criar_atalho(atalho)
             print("✓ Atalho criado.")
@@ -153,6 +175,12 @@ def configurar() -> int:
     print("\nPronto! Para conferir: equipe configurar --checar")
     print("Para usar: /rodrigues <tarefa> no Claude Code, ou peça ao /deutner para rodar na caixa.")
     return 0
+
+
+def _descrever(prs: list[str]) -> str:
+    if not prs:
+        return "nenhum (só o push)"
+    return "PR para " + " e ".join("a branch principal" if b == "principal" else b for b in prs)
 
 
 def _criar_atalho(atalho: Path) -> None:

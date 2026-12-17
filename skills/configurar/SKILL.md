@@ -15,6 +15,6 @@ O motor é `${CLAUDE_SKILL_DIR}/../../bin/equipe`.
 
    `${CLAUDE_SKILL_DIR}/../../bin/equipe configurar`
 
-   Mostre o caminho completo, já resolvido. Avise que o comando pede os tokens com a digitação escondida, salva em `~/.equipe/segredos.env` (que só o usuário dela lê) e monta a imagem da caixa, o que leva alguns minutos.
+   Mostre o caminho completo, já resolvido. Avise que o comando pede os tokens com a digitação escondida, salva em `~/.equipe/segredos.env` (que só o usuário dela lê) e monta a imagem da caixa, o que leva alguns minutos. Ele também pergunta para onde abrir os PRs nos repos que ainda não têm fluxo de entrega anotado (a branch principal, a stg, as duas ou nenhuma). Rodar de novo troca só o que ela quiser: Enter mantém o resto.
 4. Nunca peça nem aceite tokens na conversa. Se a pessoa colar um, diga para gerar outro (o colado ficou registrado) e usar o comando acima.
 5. Lembre: o token é pessoal. Cada pessoa gera o seu; para um robô do time, o certo é uma chave de API da empresa.

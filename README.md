@@ -59,7 +59,7 @@ O Rodrigues não pergunta nada. Antes de planejar, ele faz de porteiro: se a tar
 
 A equipe trabalha numa branch nova, na pasta do repo, e precisa da árvore limpa para começar.
 
-A branch sai da branch base do repo (normalmente a main, nunca a stg). No fim, o Deutner oferece o push e os PRs para as branches de destino (por exemplo, stg e main). Na primeira tarefa em cada repo, ele descobre esse fluxo nos PRs antigos e no CI e confirma com você. A equipe nunca faz merge: passos como subir a stg na mão ficam com você. Tudo dela fica em `.equipe/`, que o motor tira do git sozinho, por `.git/info/exclude`:
+A branch sai da branch base do repo (normalmente a main, nunca a stg). No fim, o Deutner oferece o push e os PRs para as branches de destino (por exemplo, stg e main). Na primeira tarefa em cada repo, ele descobre esse fluxo nos PRs antigos e no CI e confirma com você. Num repo sem fluxo anotado (por exemplo, um em que só o Rodrigues trabalhou), vale o padrão que você escolheu no `equipe configurar`: a branch principal, a stg, as duas ou nenhuma. Se o repo não tiver uma dessas branches, o PR dela é pulado, com aviso. A equipe nunca faz merge: passos como subir a stg na mão ficam com você. Tudo dela fica em `.equipe/`, que o motor tira do git sozinho, por `.git/info/exclude`:
 
 | Arquivo | O que guarda |
 |---|---|
@@ -105,7 +105,7 @@ flowchart TD
     C -->|não| X["fim: diz o que faltou"]
     C -->|sim| D["Rodrigues planeja sozinho e anota as decisões"]
     D --> E{"tem próxima etapa?"}
-    E -->|não| Z["fim: push e PRs do fluxo do repo, com as decisões que tomou"]
+    E -->|não| Z["fim: push e PRs (do fluxo do repo ou do seu padrão), com as decisões que tomou"]
     E -->|sim| F["Westim → conferir → Ohara → Soares"]
     F -->|aprovou| J["commit"]
     J --> E
