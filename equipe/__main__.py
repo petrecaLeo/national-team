@@ -9,6 +9,7 @@
     equipe status [<id>]                                             como está (padrão: a última)
     equipe validar <plano.json> | equipe schema
     equipe configurar [--checar] [--perfil nome]                     primeira vez: segredos e imagem da caixa
+    equipe jira [--perfil nome] [--so-listar]                         faz os cards do Jira atribuídos à conta do perfil
 
 Os comandos de execução aceitam --repo PASTA (padrão: a pasta atual). O estado fica em <repo>/.equipe/equipe.db,
 e o log de cada execução em <repo>/.equipe/execucoes/<id>/log.txt.
@@ -28,7 +29,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 from pydantic import ValidationError
 
-from . import agentes, agentes_falsos, app, avisador, caixa, configurar, entrega, repo, rodrigues
+from . import agentes, agentes_falsos, app, avisador, caixa, configurar, entrega, jira, repo, rodrigues
 from .app import AmbienteComProblema
 from .claude import ErroClaude, LimiteAcabou
 from .grafo import Pecas, montar_grafo
@@ -264,6 +265,10 @@ def main() -> int:
     p_cfg = sub.add_parser("configurar", help="primeira vez: segredos e imagem da caixa")
     p_cfg.add_argument("--checar", action="store_true", help="só mostra o que está pronto e o que falta")
     p_cfg.add_argument("--perfil", help="outro perfil de contas (ex.: trabalho), para os repos de outros donos")
+    p_jira = sub.add_parser("jira", help="faz os cards do Jira atribuídos à conta do perfil, um de cada vez")
+    p_jira.add_argument("--perfil", help="só este perfil (padrão: todos os que têm o Jira configurado)")
+    p_jira.add_argument("--so-listar", action="store_true", help="só mostra a fila e em que pé está cada card")
+    p_jira.add_argument("--falso", action="store_true", help=argparse.SUPPRESS)  # testes: agentes de mentira e plano de exemplo
 
     args = p.parse_args()
 
@@ -281,6 +286,8 @@ def main() -> int:
         return 0
     if args.comando == "configurar":
         return configurar.checar() if args.checar else configurar.configurar(args.perfil)
+    if args.comando == "jira":
+        return jira.rodada(args.perfil, args.falso, args.so_listar)
     if args.comando == "caixa":
         if args.pronta:
             faltando = caixa.problemas()

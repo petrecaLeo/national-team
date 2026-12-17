@@ -2,9 +2,11 @@
 
 O motor só diz o que aconteceu (o evento e os dados), e o avisador decide como mostrar.
 v1: imprime no terminal e guarda numa cópia em .equipe/execucoes/<id>/log.txt (o Deutner lê dali).
-v2: outro avisador, com a mesma assinatura, comenta no card do Jira.
+Cada evento também vai, com os dados em JSON, para eventos.jsonl na mesma pasta: é dali que o `equipe jira`
+tira os PRs, as decisões e o que faltou para comentar no card.
 """
 
+import json
 from datetime import datetime
 from pathlib import Path
 
@@ -92,6 +94,8 @@ def avisar_no_terminal(evento: str, **d) -> None:
     if ARQUIVO_LOG:
         with ARQUIVO_LOG.open("a", encoding="utf-8") as f:
             f.write(linha + "\n")
+        with ARQUIVO_LOG.with_name("eventos.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"evento": evento, **d}, ensure_ascii=False, default=str) + "\n")
 
 
 def _tempo(segundos: float) -> str:

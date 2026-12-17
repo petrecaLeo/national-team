@@ -103,6 +103,7 @@ def chamar_claude(
     retomar_sessao: str | None = None,
     pasta: str = ".",
     timeout_s: int = 3600,
+    ambiente: dict | None = None,
 ) -> Resposta:
     cmd = montar_comando(
         modelo=modelo, esforco=esforco, regras=regras, ferramentas=ferramentas,
@@ -111,7 +112,7 @@ def chamar_claude(
 
     # Se a ANTHROPIC_API_KEY estiver no ambiente, o claude -p cobra da API em vez de usar o login.
     # Por isso ela é tirada, a não ser que a pessoa tenha escolhido pagar pela API (equipe configurar).
-    env = dict(os.environ)
+    env = dict(os.environ if ambiente is None else ambiente)
     if env.get("EQUIPE_USAR_API_KEY") != "1":
         env.pop("ANTHROPIC_API_KEY", None)
 

@@ -1,10 +1,12 @@
 # national team
 
+**Português** · [English](README.en.md)
+
 Uma equipe de agentes para o Claude Code, que trabalha em qualquer repo como se fosse gente do time.
 
 Você conta a tarefa para o **Deutner**. Ele estuda o repo, tira as dúvidas com você e escreve um plano em etapas, em que cada etapa vira um commit. Depois, a equipe executa em segundo plano: o **Westim** desenvolve, a **Ohara** testa de ponta a ponta e o **Soares** revisa.
 
-Se preferir não conversar, chame o **Rodrigues**: ele planeja sozinho, decide o que faltar e anota as decisões, e no fim faz o push e abre os PRs. Ele pode rodar numa caixa Docker, num clone do repo, enquanto você continua trabalhando. Quem coordena é um grafo em [LangGraph](https://github.com/langchain-ai/langgraph): código, não IA. É ele que decide a ordem, quantas voltas cada etapa pode dar e quando parar.
+Se preferir não conversar, chame o **Rodrigues**: ele planeja sozinho, decide o que faltar e anota as decisões, e no fim faz o push e abre os PRs. Ele pode rodar numa caixa Docker, num clone do repo, enquanto você continua trabalhando, e pode pegar sozinho os cards do Jira. Quem coordena é um grafo em [LangGraph](https://github.com/langchain-ai/langgraph): código, não IA. É ele que decide a ordem, quantas voltas cada etapa pode dar e quando parar.
 
 | Agente | Papel | Modelo | Esforço |
 |---|---|---|---|
@@ -36,6 +38,7 @@ O que precisa estar na máquina:
   - **Claude:** um token da sua assinatura (`claude setup-token`), que gasta o seu limite; ou uma chave de API, que é paga por uso. O token é pessoal: cada pessoa gera o seu. Para um robô do time, o certo é uma chave de API da empresa.
   - **GitHub:** um token, para clonar, fazer push e abrir PRs.
   - **O nome e o e-mail** que assinam os commits.
+  - **Jira (opcional):** o endereço, o e-mail e um token da conta que vai pegar os cards. Veja [Jira](#jira).
 
   Configura uma vez e vale para todos os repos. Para trocar um segredo, rode `equipe configurar` de novo: Enter mantém o que já está guardado.
 
@@ -67,6 +70,28 @@ A branch sai da branch base do repo (normalmente a main, nunca a stg). No fim, o
 | `planos/` | os planos |
 | `execucoes/<id>/` | o log, os prints da Ohara e os logs do app |
 | `equipe.db` | o estado do grafo, para retomar de onde parou |
+
+### Jira
+
+```
+equipe jira --so-listar   # mostra a fila e em que pé está cada card, sem fazer nada
+equipe jira               # faz os cards, um de cada vez
+```
+
+Com o Jira ligado num perfil (no `equipe configurar`), a equipe pega os cards atribuídos à conta do token. O ideal é uma conta robô, só para isso: para mandar um card para a equipe, basta atribuir a ela.
+
+- **O repo:** se o card tem o link do GitHub (ou `dono/repo`, de um dos donos do perfil), vale esse. Se não tem, uma chamada curta ao Claude compara o card com os repos dos donos do perfil. Sem certeza, ela pergunta no card em vez de chutar.
+- **Os comentários:** a equipe comenta quando começa e quando termina, com os PRs, as etapas que ficaram de fora, as decisões que tomou e o que ficou com você. Se faltar informação (o repo, ou a tarefa estiver vaga), ela pergunta no card e tenta de novo quando alguém responder nos comentários.
+- **O limite:** se o limite do Claude acabar no meio, a rodada para, e a próxima continua de onde parou.
+- **A coluna:** se você escolher uma coluna no `configurar` (ex.: Code Review), a equipe move o card para ela no fim.
+- Só roda uma rodada por vez na máquina. Para outro filtro de cards, ponha `JIRA_JQL=...` no arquivo do perfil (o padrão é `assignee = currentUser() AND statusCategory != Done`).
+- O token do Jira não entra na caixa: só o `equipe jira`, fora dela, fala com o Jira.
+
+Para rodar sozinho em horários fixos, basta uma linha no cron. Por exemplo, de segunda a sexta, às 8h e às 13h:
+
+```
+0 8,13 * * 1-5 ~/.local/bin/equipe jira >> ~/.equipe/jira.log 2>&1
+```
 
 ## Os fluxos
 
@@ -115,20 +140,24 @@ flowchart TD
     P --> E
 ```
 
-### Gatilho automático no Jira (próxima versão)
+### Pelo Jira
 
 ```mermaid
 flowchart TD
-    A["cron: 8h e 13h, de segunda a sexta"] --> B{"tem tarefa rodando?"}
+    A["equipe jira (na mão ou pelo cron)"] --> B{"já tem uma rodada rodando?"}
     B -->|sim| N["não faz nada"]
-    B -->|não| C{"tem tarefa parada pelo limite?"}
-    C -->|sim| R["continua de onde parou"]
-    C -->|não| D{"tem card na fila?"}
-    D -->|não| S["dorme até o próximo horário"]
-    D -->|sim| E["pega o 1º (prioridade, depois o mais antigo), move para Em andamento e comenta"]
-    E --> F["caixa Docker + Rodrigues"]
-    F --> G["comenta o plano no card e vai marcando cada etapa"]
-    G --> H["push e PR, comenta o link, move para Code Review"]
+    B -->|não| C["busca os cards atribuídos à conta do perfil"]
+    C --> D{"em que pé está o próximo card?"}
+    D -->|"já feito, ou esperando resposta"| D
+    D -->|"parou no meio"| R["continua a caixa de onde parou"]
+    D -->|"novo, ou responderam a pergunta"| E{"sabe o repo?"}
+    E -->|"link no card, ou o Claude tem certeza"| F["comenta que começou"]
+    E -->|não| Q["pergunta o repo no card"]
+    Q --> D
+    F --> G["caixa Docker + Rodrigues (o fluxo acima)"]
+    R --> G
+    G -->|"o limite acabou"| P["comenta a pausa e para a rodada"]
+    G --> H["comenta o resultado: os PRs e as decisões, ou o que faltou; move o card"]
     H --> D
 ```
 
@@ -204,6 +233,7 @@ O motor é o pacote Python `equipe/`, e o `bin/equipe` roda ele em qualquer repo
 | `equipe/entrega.py` | push, PRs e o resumo, no modo sozinho |
 | `equipe/caixa.py` e `docker/Dockerfile` | a caixa Docker: uma por tarefa |
 | `equipe/configurar.py` | a configuração da primeira vez |
+| `equipe/jira.py` | o Jira: a fila de cards, o repo de cada um e os comentários |
 
 Dentro de uma etapa, cada agente continua a própria conversa, então na segunda volta ele não relê o repo. Se o limite da assinatura acabar no meio, o motor para, guarda o estado e depois continua de onde parou.
 

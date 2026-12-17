@@ -111,9 +111,12 @@ def construir_imagem() -> int:
 
 
 def abrir(origem: str, tarefa: Path | None = None, plano: Path | None = None, falso: bool = False,
-          perfil: str | None = None) -> int:
-    """Abre uma caixa nova para uma tarefa (o Rodrigues planeja) ou para um plano pronto."""
-    caixa_id = datetime.now().strftime("%Y%m%d-%H%M%S")
+          perfil: str | None = None, caixa_id: str | None = None, card: dict | None = None) -> int:
+    """Abre uma caixa nova para uma tarefa (o Rodrigues planeja) ou para um plano pronto.
+
+    card: quando a tarefa veio do Jira ({"perfil", "chave"}), para o `equipe jira` achar a caixa depois.
+    """
+    caixa_id = caixa_id or datetime.now().strftime("%Y%m%d-%H%M%S")
     pasta = CAIXAS / caixa_id
     if "://" not in origem and not origem.startswith("git@"):
         origem = str(Path(origem).resolve())  # caminho local: guarda o absoluto
@@ -135,13 +138,20 @@ def abrir(origem: str, tarefa: Path | None = None, plano: Path | None = None, fa
     if estudo:
         shutil.copy(estudo, pasta / "padroes.md")
     (pasta / "caixa.json").write_text(json.dumps({"origem": origem, "fonte": fonte, "imagem": IMAGEM,
-                                                  "perfil": nome_perfil, "segredos": str(segredos)}, indent=2))
+                                                  "perfil": nome_perfil, "segredos": str(segredos),
+                                                  **({"card": card} if card else {})}, indent=2))
 
     print(f"caixa {caixa_id}: {pasta} · perfil {nome_perfil}", flush=True)
     comando = ["equipe", "dentro-da-caixa", "--fonte", fonte, *pedido, *(["--falso"] if falso else [])]
     codigo = _rodar(caixa_id, comando, montagens, segredos)
     _guardar_registro(pasta, codigo)
     return codigo
+
+
+def _anotar_codigo(pasta: Path, codigo: int) -> None:
+    """Guarda como a caixa terminou da última vez (0 terminou, 2 o limite acabou...): o `equipe jira` usa."""
+    dados = json.loads((pasta / "caixa.json").read_text())
+    (pasta / "caixa.json").write_text(json.dumps({**dados, "codigo": codigo}, indent=2))
 
 
 def retomar(caixa_id: str) -> int:
@@ -158,10 +168,13 @@ def retomar(caixa_id: str) -> int:
 
 
 def _rodar(caixa_id: str, comando: list[str], montagens: list[str], segredos: Path = SEGREDOS) -> int:
+    # Os segredos entram na caixa pelo ambiente do docker (-e NOME, sem o valor: não aparece na lista de processos).
+    # Os do Jira ficam de fora: quem fala com o Jira é o `equipe jira`, aqui fora, e os agentes não precisam dele.
+    levar = {k: v for k, v in ler_env(segredos).items() if not k.startswith("JIRA_")}
     docker = [
         "docker", "run", "--rm", "--name", f"national-team-{caixa_id}",
         "--user", f"{os.getuid()}:{os.getgid()}",  # os arquivos da caixa ficam com o seu usuário, não com o root
-        "--env-file", str(segredos),
+        *[x for nome in levar for x in ("-e", nome)],
         "-e", "HOME=/caixa/home",
         "-e", f"TZ={_fuso()}",  # o relógio da caixa no seu fuso (sem isso, é UTC)
         "-e", f"EQUIPE_PRS_PADRAO={','.join(prs_padrao())}",  # o padrão de PR que você escolheu
@@ -170,7 +183,9 @@ def _rodar(caixa_id: str, comando: list[str], montagens: list[str], segredos: Pa
         *montagens,
         IMAGEM, *comando,
     ]
-    return subprocess.call(docker)
+    codigo = subprocess.call(docker, env={**os.environ, **levar})
+    _anotar_codigo(CAIXAS / caixa_id, codigo)
+    return codigo
 
 
 def _guardar_registro(pasta: Path, codigo: int) -> None:

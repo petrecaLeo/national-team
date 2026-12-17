@@ -30,6 +30,8 @@ Se `.equipe/padroes.md` existe, leia. Ele diz em que commit foi escrito: confira
 
 Salve o estudo em `.equipe/padroes.md`, com o hash do commit (`git rev-parse --short HEAD`) no topo. A pasta `.equipe/` nunca vai para o git.
 
+O estudo guarda só o que dura (padrões, organização, fluxo). O estado do momento (branches e PRs abertos, trabalho em andamento) não entra nele: confira na hora (`git branch -r`, `gh pr list`) quando importar para a tarefa. Se o `padroes.md` disser algo que o git desmente, vale o git: corrija o estudo.
+
 ## 2. Entenda a tarefa
 - Qual é o objetivo de quem pediu? O que muda para o usuário final?
 - Onde no código isso mora? Leia o código que a tarefa toca e o que está em volta.

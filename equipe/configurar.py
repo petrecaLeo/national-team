@@ -19,6 +19,7 @@ import termios
 from pathlib import Path
 
 from . import caixa
+from .jira import ErroJira, Jira
 
 MAC = platform.system() == "Darwin"
 
@@ -49,7 +50,7 @@ PARA_O_DEUTNER = [
 OPCOES_PR = {"1": ["principal"], "2": ["stg"], "3": ["principal", "stg"], "4": []}
 
 # Tamanho mínimo de cada segredo: pega o token que foi colado pela metade.
-MINIMO = {"CLAUDE_CODE_OAUTH_TOKEN": 90, "ANTHROPIC_API_KEY": 90, "GITHUB_TOKEN": 40}
+MINIMO = {"CLAUDE_CODE_OAUTH_TOKEN": 90, "ANTHROPIC_API_KEY": 90, "GITHUB_TOKEN": 40, "JIRA_TOKEN": 20}
 
 
 def checar() -> int:
@@ -157,6 +158,10 @@ def configurar(perfil: str | None = None) -> int:
         donos = _pergunta("   Donos, separados por vírgula", sugestao)
         segredos["EQUIPE_DONOS"] = ",".join(d.strip() for d in donos.split(",") if d.strip())
 
+    print("\n" + "─" * 70)
+    print(f"{5 if perfil else 4}. Jira (opcional): para a equipe pegar sozinha os cards do Jira.\n")
+    segredos.update(_jira(atuais))
+
     arquivo.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     arquivo.write_text("".join(f"{k}={v}\n" for k, v in segredos.items()))
     arquivo.chmod(0o600)
@@ -165,10 +170,12 @@ def configurar(perfil: str | None = None) -> int:
         cobre = segredos["EQUIPE_DONOS"] or f"nenhum: só quando você pedir, com --perfil {perfil}"
         print(f"\nPronto! A caixa usa o perfil {perfil} nos repos de: {cobre}.")
         print("Para conferir: equipe configurar --checar")
+        if "JIRA_URL" in segredos:
+            print(f"Com o Jira: `equipe jira --perfil {perfil} --so-listar` mostra a fila sem fazer nada.")
         return 0
 
     print("\n" + "─" * 70)
-    print("4. Para onde a equipe abre os PRs no fim de cada tarefa.\n")
+    print("5. Para onde a equipe abre os PRs no fim de cada tarefa.\n")
     print("   Cada repo pode ter o próprio fluxo: na primeira tarefa num repo, o Deutner pergunta e anota,")
     print("   e o fluxo anotado sempre vale. Esta resposta é o padrão para os repos que ainda não têm fluxo")
     print("   anotado (por exemplo, quando só o Rodrigues trabalhou neles). A equipe nunca faz merge.\n")
@@ -183,7 +190,7 @@ def configurar(perfil: str | None = None) -> int:
     print(f"✓ Padrão: {_descrever(prs)}. Guardado em {caixa.PREFERENCIAS}.")
 
     print("\n" + "─" * 70)
-    print(f"5. A imagem da caixa ({caixa.IMAGEM}): a caixa já montada, com Node, Chromium, Claude Code e o motor.")
+    print(f"6. A imagem da caixa ({caixa.IMAGEM}): a caixa já montada, com Node, Chromium, Claude Code e o motor.")
     print("   Monta uma vez. Leva alguns minutos e ocupa uns 4 GB.\n")
     if subprocess.run(["docker", "image", "inspect", caixa.IMAGEM], capture_output=True).returncode == 0:
         print("   ✓ Já está montada.")
@@ -199,13 +206,15 @@ def configurar(perfil: str | None = None) -> int:
         print("\n✓ Atalho atualizado: agora acompanha as atualizações do plugin.")
     elif not atalho.exists():
         print("\n" + "─" * 70)
-        print(f"6. Atalho: para chamar `equipe` de qualquer pasta (o cron também usa), crio um em {atalho.parent}.\n")
+        print(f"7. Atalho: para chamar `equipe` de qualquer pasta (o cron também usa), crio um em {atalho.parent}.\n")
         if _escolha("   Criar?", ["s", "n"], "s") == "s":
             _criar_atalho(atalho)
             print("✓ Atalho criado.")
 
     print("\nPronto! Para conferir: equipe configurar --checar")
     print("Para usar: /rodrigues <tarefa> no Claude Code, ou peça ao /deutner para rodar na caixa.")
+    if "JIRA_URL" in segredos:
+        print("Com o Jira: `equipe jira --so-listar` mostra a fila sem fazer nada; `equipe jira` faz os cards.")
     return 0
 
 
@@ -224,7 +233,55 @@ def _conteudo(guardados: dict) -> str:
                                        ("GITHUB_TOKEN", "token do GitHub")) if chave in guardados]
     if "GIT_AUTHOR_NAME" in guardados:
         partes.append(f"commits como {guardados['GIT_AUTHOR_NAME']}")
+    if guardados.get("JIRA_URL"):
+        partes.append(f"Jira de {guardados['JIRA_URL'].split('://')[-1]}")
     return ", ".join(partes)
+
+
+def _jira(atuais: dict) -> dict:
+    print("   Com o Jira ligado, `equipe jira` procura os cards atribuídos a uma conta (o ideal é uma conta robô,")
+    print("   só para isso) e faz um de cada vez, na caixa. Ele comenta no card quando começa e quando termina")
+    print("   (com os PRs e as decisões), e pergunta no card quando falta informação, como o repo.")
+    print("   Quem não usa Jira pula este passo.\n")
+    guardado = {k: v for k, v in atuais.items() if k.startswith("JIRA_")}
+    if guardado.get("JIRA_URL"):
+        conta = _conta_jira(guardado)
+        if _escolha(f"   Já tem o Jira de {guardado['JIRA_URL']} guardado"
+                    f"{' (conta ' + conta + ')' if conta else ''}. Manter?", ["s", "n"], "s") == "s":
+            return guardado
+        if _escolha("   Desligar o Jira neste perfil?", ["s", "n"], "n") == "s":
+            return {}
+    elif _escolha("   Usar o Jira neste perfil?", ["s", "n"], "n") == "n":
+        return {}
+
+    print("\n   O token é da conta que vai pegar os cards. Entre com ela em")
+    print("   https://id.atlassian.com/manage-profile/security/api-tokens e clique em \"Create API token\"")
+    print("   (o simples, sem escopos). Dê um nome (ex.: national-team), escolha a validade e copie.\n")
+    url, email = guardado.get("JIRA_URL", ""), guardado.get("JIRA_EMAIL", "")
+    while True:  # numa nova tentativa, Enter mantém o endereço e o e-mail da anterior
+        url = _pergunta("   Endereço do Jira (ex.: https://empresa.atlassian.net)", url).rstrip("/")
+        if not url.startswith("http"):
+            url = "https://" + url
+        email = _pergunta("   E-mail da conta", email)
+        token = _segredo("   Cole o token do Jira", r"^\S", MINIMO["JIRA_TOKEN"])
+        novo = {"JIRA_URL": url, "JIRA_EMAIL": email, "JIRA_TOKEN": token}
+        conta = _conta_jira(novo)
+        if conta:
+            print(f"   ✓ Funcionou: a equipe vai pegar os cards atribuídos a {conta}.")
+            break
+        print("   ✗ O Jira não aceitou. Confira o endereço, o e-mail e o token, e tente de novo.\n")
+
+    print("\n   No fim de cada card, a equipe também pode mover o card para uma coluna (ex.: Code Review).")
+    coluna = input("   Nome da coluna, como aparece no quadro (Enter = não mover): ").strip()
+    return {**novo, **({"JIRA_MOVER_PARA": coluna} if coluna else {})}
+
+
+def _conta_jira(cred: dict) -> str:
+    """O nome da conta do Jira, se as credenciais funcionam. Vazio se não."""
+    try:
+        return Jira(cred["JIRA_URL"], cred.get("JIRA_EMAIL", ""), cred.get("JIRA_TOKEN", "")).eu().get("displayName", "?")
+    except (ErroJira, ValueError):
+        return ""
 
 
 def _contas_do_token(token: str) -> list[str]:
@@ -393,7 +450,7 @@ def _ler_escondido(texto: str) -> str:
 
 
 def _pergunta(texto: str, padrao: str) -> str:
-    return input(f"{texto} [{padrao}]: ").strip() or padrao
+    return input(f"{texto}{f' [{padrao}]' if padrao else ''}: ").strip() or padrao
 
 
 def _escolha(texto: str, opcoes: list[str], padrao: str) -> str:
