@@ -122,6 +122,20 @@ def westim_de_novo(estado: dict) -> str:
 Corrija e responda de novo no formato pedido."""
 
 
+def westim_ultima_tentativa(etapa: dict, estado: dict, motivos: list[str]) -> str:
+    reprovacoes = "\n\n".join(f"Volta {i}:\n{m}" for i, m in enumerate(motivos, 1))
+    return f"""{westim(etapa, estado)}
+
+## Última tentativa
+Outra conversa já tentou esta etapa 3 vezes, e todas reprovaram. O código dela ainda está no repo (`git status`, `git diff`).
+Os motivos:
+
+{reprovacoes}
+
+Não insista no mesmo caminho: entenda por que não funcionou e resolva de outro jeito. Pode refazer do zero o que for preciso.
+Se não passar desta vez, a etapa será pulada."""
+
+
 # ---------- Ohara ----------
 
 def ohara(etapa: dict, estado: dict, westim: dict, evidencias: Path) -> str:

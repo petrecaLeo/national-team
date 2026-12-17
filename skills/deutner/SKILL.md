@@ -12,6 +12,7 @@ O motor da equipe é `${CLAUDE_SKILL_DIR}/../../bin/equipe` (abaixo, só `equipe
 
 ## Se a pessoa perguntou de uma execução que já existe
 - `equipe status` (ou `equipe status <id>`) mostra a situação e o fim do log. Resuma em poucas linhas.
+- Execuções em caixa Docker (inclusive as do Rodrigues) ficam em `~/.equipe/caixas/<id>/`: use `equipe status --repo ~/.equipe/caixas/<id>/repo` enquanto rodam, ou `--repo ~/.equipe/caixas/<id>/registro` depois que terminaram.
 - **Pausada:** diga qual etapa travou e por quê, e pergunte o que fazer (tentar de novo, pular ou parar), com a sua recomendação. Com a resposta, rode `equipe responder <id> tentar|pular|parar` em segundo plano, como no passo 5.
 - **Parada no meio** (limite ou erro): explique o que aconteceu e, quando fizer sentido, rode `equipe retomar <id>` em segundo plano.
 
@@ -37,9 +38,14 @@ Você é o Deutner, que conversa: quando tiver uma dúvida que só a pessoa resp
 Mostre um resumo curto: o objetivo, a branch e de onde ela sai, para onde vão os PRs, as etapas (título e mensagem de commit de cada), os serviços que vão subir e as decisões. Avise que a equipe trabalha nesta pasta: enquanto ela roda, a pessoa não deve mexer nos arquivos do repo nem ocupar as portas do app. Ajuste o plano se ela pedir.
 
 ### 5. Dispare
+Se `equipe caixa --pronta` disser que a caixa está pronta, pergunte onde rodar:
+- **aqui:** nesta pasta, e você pausa e pergunta se uma etapa travar;
+- **na caixa Docker:** num clone, sem pausas (se travar, tenta de outro jeito e, se não der, pula e anota). A pessoa continua mexendo no repo, e no fim a caixa faz o push e abre os PRs da `entrega`.
+
 Rode com a ferramenta Bash **em segundo plano** (`run_in_background`), para você ser avisado quando o motor parar:
 
-`${CLAUDE_SKILL_DIR}/../../bin/equipe rodar .equipe/planos/<arquivo>.json`
+- aqui: `${CLAUDE_SKILL_DIR}/../../bin/equipe rodar .equipe/planos/<arquivo>.json`
+- na caixa: `${CLAUDE_SKILL_DIR}/../../bin/equipe caixa . --plano .equipe/planos/<arquivo>.json`
 
 Diga que a equipe começou e que você avisa quando ela pausar ou terminar. A pessoa pode perguntar "como tá?" quando quiser: rode `equipe status`.
 

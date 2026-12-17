@@ -12,7 +12,7 @@ from .claude import LimiteAcabou
 ROTEIRO = {
     1: {"ohara": 0, "soares": 0},  # passa de primeira
     2: {"ohara": 1, "soares": 1},  # a Ohara reprova 1x, depois o Soares 1x; passa na 3ª volta
-    3: {"ohara": 3, "soares": 0},  # reprova 3x → pausa (com_voce) ou pula (sozinho)
+    3: {"ohara": 3, "soares": 0},  # reprova 3x → pausa (com_voce) ou última tentativa, que passa (sozinho)
 }
 
 
@@ -50,3 +50,16 @@ def conferir(etapa: dict, estado: dict) -> dict:
 
 def commitar(etapa: dict, estado: dict) -> dict:
     return {"passou": True, "motivo": "", "hash": "(falso)"}
+
+
+def limpar(etapa: dict, estado: dict) -> list:
+    return []
+
+
+def descartar(etapa: dict, estado: dict) -> None:
+    return None
+
+
+def entregar(estado: dict) -> dict:
+    return {"branch": estado["plano"]["branch"], "push": False, "prs": [], "comando": None,
+            "erro": "(falso) não entreguei nada", "resumo": "(falso)"}

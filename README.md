@@ -2,7 +2,9 @@
 
 Uma equipe de agentes para o Claude Code, que trabalha em qualquer repo como se fosse gente do time.
 
-Você conta a tarefa para o **Deutner**. Ele estuda o repo, tira as dúvidas com você e escreve um plano em etapas, em que cada etapa vira um commit. Depois, a equipe executa em segundo plano: o **Westim** desenvolve, a **Ohara** testa de ponta a ponta e o **Soares** revisa. Quem coordena é um grafo em [LangGraph](https://github.com/langchain-ai/langgraph): código, não IA. É ele que decide a ordem, quantas voltas cada etapa pode dar e quando parar.
+Você conta a tarefa para o **Deutner**. Ele estuda o repo, tira as dúvidas com você e escreve um plano em etapas, em que cada etapa vira um commit. Depois, a equipe executa em segundo plano: o **Westim** desenvolve, a **Ohara** testa de ponta a ponta e o **Soares** revisa.
+
+Se preferir não conversar, chame o **Rodrigues**: ele planeja sozinho, decide o que faltar e anota as decisões, e no fim faz o push e abre os PRs. Ele pode rodar numa caixa Docker, num clone do repo, enquanto você continua trabalhando. Quem coordena é um grafo em [LangGraph](https://github.com/langchain-ai/langgraph): código, não IA. É ele que decide a ordem, quantas voltas cada etapa pode dar e quando parar.
 
 | Agente | Papel | Modelo | Esforço |
 |---|---|---|---|
@@ -10,7 +12,7 @@ Você conta a tarefa para o **Deutner**. Ele estuda o repo, tira as dúvidas com
 | Westim | Dev: segue os padrões do repo, sem inventar moda | Sonnet 5.5 | `medium`, e `high` quando volta reprovado |
 | Ohara | QA: navegador (Chromium via Playwright), curl, Newman, responsivo, casos de borda | Sonnet 5.5 | `medium` |
 | Soares | Revisor: pensa como quem pediu a tarefa | Opus 5.5 | `medium` |
-| Rodrigues | Planejador autônomo, que nunca pergunta (próxima versão) | Opus 5.5 | `xhigh` |
+| Rodrigues | Planejador que trabalha sozinho e nunca pergunta | Opus 5.5 | `xhigh` |
 
 As regras de cada um estão em [`equipe/regras/`](equipe/regras/).
 
@@ -25,6 +27,17 @@ O que precisa estar na máquina:
 - **Claude Code com login.** Os agentes rodam com `claude -p` e usam a sua assinatura (cada chamada mostra o custo equivalente na API).
 - **git** e **[uv](https://docs.astral.sh/uv/)**. Na primeira vez, o uv instala as dependências do motor.
 - **Node 18+ e o Chromium do Playwright**, para a Ohara: `npx playwright install chromium`.
+- Para o Rodrigues na caixa: **Docker**. Digite `/configurar` no Claude Code: ele confere o que falta e explica o passo dos segredos.
+
+### As contas
+
+- **Deutner (na sua pasta):** não precisa configurar nada. Os agentes usam o login do Claude Code de quem chamou, e o gasto sai do limite dessa pessoa.
+- **Caixa Docker:** a caixa não tem o seu login, então precisa de credenciais guardadas. Você roda `equipe configurar` no seu terminal (os tokens não passam pela conversa com o Claude), e ele guarda em `~/.equipe/segredos.env`, que só o seu usuário lê:
+  - **Claude:** um token da sua assinatura (`claude setup-token`), que gasta o seu limite; ou uma chave de API, que é paga por uso. O token é pessoal: cada pessoa gera o seu. Para um robô do time, o certo é uma chave de API da empresa.
+  - **GitHub:** um token, para clonar, fazer push e abrir PRs.
+  - **O nome e o e-mail** que assinam os commits.
+
+  Quem usa contas diferentes (uma pessoal e outra do trabalho) pode ter um arquivo de segredos para cada uma e escolher na hora: `EQUIPE_SEGREDOS=~/.equipe/trabalho.env equipe caixa ...`.
 
 ## Usar
 
@@ -34,7 +47,13 @@ O que precisa estar na máquina:
 
 O nome completo da skill é `/national-team:deutner`. Ele só é necessário se outro plugin também tiver uma skill `deutner`.
 
-Ele conversa, mostra o plano e, quando você disser "manda ver", dispara a equipe. Pergunte "como tá?" quando quiser. Se uma etapa travar depois de 3 voltas, ele te pergunta se tenta de novo, pula ou para.
+Ele conversa, mostra o plano e, quando você disser "manda ver", dispara a equipe: na sua pasta, ou na caixa Docker se ela estiver configurada. Pergunte "como tá?" quando quiser. Se uma etapa travar depois de 3 voltas, ele te pergunta se tenta de novo, pula ou para.
+
+```
+/rodrigues quero paginação na lista de pedidos, 20 por página
+```
+
+O Rodrigues não pergunta nada. Antes de planejar, ele faz de porteiro: se a tarefa estiver vaga demais, ele não inventa e diz o que faltou. Se uma etapa travar, ele faz uma última tentativa, de outro jeito; se não der, pula a etapa, guarda as mudanças dela num `.patch` e anota. No fim, faz o push e abre os PRs. Se o fluxo de entrega do repo ainda não foi anotado, ele não abre PR e te deixa o comando pronto.
 
 A equipe trabalha numa branch nova, na pasta do repo, e precisa da árvore limpa para começar.
 
@@ -75,16 +94,16 @@ flowchart TD
     L -->|parar| Z
 ```
 
-### Usando o Rodrigues (próxima versão)
+### Usando o Rodrigues
 
 ```mermaid
 flowchart TD
-    A["você: /rodrigues tarefa (e vai fazer outra coisa)"] --> B["caixa Docker: clona o repo e cria a branch"]
+    A["você: /rodrigues tarefa (e vai fazer outra coisa)"] --> B["caixa Docker: clona o repo, cria a branch e instala o projeto"]
     B --> C{"a tarefa está clara?"}
     C -->|não| X["fim: diz o que faltou"]
     C -->|sim| D["Rodrigues planeja sozinho e anota as decisões"]
     D --> E{"tem próxima etapa?"}
-    E -->|não| Z["fim: push e PR com as decisões que tomou"]
+    E -->|não| Z["fim: push e PRs do fluxo do repo, com as decisões que tomou"]
     E -->|sim| F["Westim → conferir → Ohara → Soares"]
     F -->|aprovou| J["commit"]
     J --> E
@@ -126,35 +145,45 @@ graph TD;
 	soares(soares)
 	commit(commit)
 	pausa(pausa)
+	ultima_tentativa(ultima_tentativa)
 	pular(pular)
+	entregar(entregar)
 	fim(fim)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> preparar;
 	commit -.-> pausa;
 	commit -.-> proxima_etapa;
 	commit -.-> pular;
+	commit -.-> ultima_tentativa;
 	commit -.-> westim;
 	conferir -.-> ohara;
 	conferir -.-> pausa;
 	conferir -.-> pular;
+	conferir -.-> ultima_tentativa;
 	conferir -.-> westim;
+	entregar --> fim;
 	ohara -.-> pausa;
 	ohara -.-> pular;
 	ohara -.-> soares;
+	ohara -.-> ultima_tentativa;
 	ohara -.-> westim;
 	pausa -.-> fim;
 	pausa -.-> proxima_etapa;
 	pausa -.-> westim;
 	preparar --> proxima_etapa;
+	proxima_etapa -.-> entregar;
 	proxima_etapa -.-> fim;
 	proxima_etapa -.-> westim;
 	pular --> proxima_etapa;
 	soares -.-> commit;
 	soares -.-> pausa;
 	soares -.-> pular;
+	soares -.-> ultima_tentativa;
 	soares -.-> westim;
+	ultima_tentativa --> westim;
 	westim --> conferir;
 	fim --> __end__;
+
 ```
 
 ## O motor por dentro
@@ -169,6 +198,10 @@ O motor é o pacote Python `equipe/`, e o `bin/equipe` roda ele em qualquer repo
 | `equipe/agentes.py` e `equipe/prompts.py` | cada agente: um `claude -p` com as suas regras, as suas ferramentas e a resposta em JSON |
 | `equipe/claude.py` | a única função que chama o Claude Code: isola os seus plugins e MCPs e detecta quando o limite acaba |
 | `equipe/repo.py` e `equipe/app.py` | git, verificação e subir o app, sem IA |
+| `equipe/rodrigues.py` | o planejador que trabalha sozinho, com o porteiro |
+| `equipe/entrega.py` | push, PRs e o resumo, no modo sozinho |
+| `equipe/caixa.py` e `docker/Dockerfile` | a caixa Docker: uma por tarefa |
+| `equipe/configurar.py` | a configuração da primeira vez |
 
 Dentro de uma etapa, cada agente continua a própria conversa, então na segunda volta ele não relê o repo. Se o limite da assinatura acabar no meio, o motor para, guarda o estado e depois continua de onde parou.
 

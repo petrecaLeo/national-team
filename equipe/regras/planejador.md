@@ -57,7 +57,7 @@ O plano é um JSON no formato do motor (`equipe schema` mostra o formato complet
 - `branch`: no padrão do repo;
 - `entrega`: de onde a branch sai (`sai_de`), para onde vão os PRs (`prs_para`) e os passos que ficam com a pessoa (`obs`), tirados do fluxo de entrega do `padroes.md`;
 - `padroes`: o resumo do `.equipe/padroes.md` que importa para esta tarefa, com os arquivos de referência;
-- `ambiente`: os serviços a subir (comando, pasta, URL), os comandos de verificação e como entrar no app para testar;
+- `ambiente`: os comandos para instalar o projeto num clone novo (ex.: `npm ci`), os serviços a subir (comando, pasta, URL), os comandos de verificação e como entrar no app para testar;
 - `etapas`.
 
 Escreva para quem não conhece nada: caminhos completos, nomes exatos, sem "aquele componente" ou "como de costume". Seja direto, sem enrolação, e completo.

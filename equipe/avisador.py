@@ -17,6 +17,20 @@ def avisar_no_terminal(evento: str, **d) -> None:
     match evento:
         case "inicio":
             texto = f"▶ execução {d['id']} · {d['tarefa']} · {d['total']} etapas · modo {d['modo']}"
+        case "planejando":
+            texto = f"▶ execução {d['id']} · Rodrigues planejando: {d['tarefa']}"
+        case "planejado":
+            pl = d["plano"]
+            etapas = "\n".join(f"     {e['id']}. {e['titulo']}" for e in pl["etapas"])
+            pr = ", ".join(pl["entrega"]["prs_para"]) or "ninguém (fluxo não anotado)"
+            texto = (
+                f"   plano pronto em {_tempo(d['duracao_s'])} · ${d['custo_usd']:.4f} · salvo em {d['arquivo']}\n"
+                f"   branch {pl['branch']} saindo de {pl['entrega']['sai_de']} · PR para {pr}\n{etapas}"
+            )
+            if pl["decisoes"]:
+                texto += "\n   decisões: " + " · ".join(pl["decisoes"])
+        case "vaga":
+            texto = "■ não comecei: a tarefa está vaga. Faltou:\n" + "\n".join(f"   - {f}" for f in d["faltou"])
         case "preparado":
             texto = f"   branch {d['branch']} (a partir de {d['base']})"
         case "etapa":
@@ -32,6 +46,20 @@ def avisar_no_terminal(evento: str, **d) -> None:
             texto = f"   ✓ etapa {d['n']} aprovada e commitada ({d['hash']})"
         case "pulada":
             texto = f"   ⚠ etapa {d['n']} pulada: {d['motivo']}"
+            if d.get("patch"):
+                texto += f"\n     as mudanças dela estão guardadas em {d['patch']}"
+        case "ultima_tentativa":
+            texto = f"   ↻ etapa {d['n']}: última tentativa, de outro jeito e com esforço alto"
+        case "sobras":
+            texto = f"   (pus de lado o que os testes deixaram no repo: {', '.join(d['arquivos'])})"
+        case "entregue":
+            if d["erro"]:
+                texto = f"■ entrega: {d['erro']}"
+            elif d["prs"]:
+                texto = f"■ entrega: branch {d['branch']} enviada ao remoto · PRs: {' · '.join(d['prs'])}"
+            else:
+                texto = f"■ entrega: branch {d['branch']} enviada ao remoto, sem PR (o fluxo de entrega deste repo não está anotado). Para abrir: {d['comando']}"
+            texto += f"\n   resumo em {d['resumo']}"
         case "pausa":
             texto = (
                 f"⏸ a etapa {d['etapa']} ({d['titulo']}) travou depois de {d['voltas']} voltas.\n"

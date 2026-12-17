@@ -1,0 +1,174 @@
+"""A caixa Docker: um computador descartável por tarefa.
+
+A caixa clona o repo, cria a branch, instala o projeto, roda a equipe no modo sozinho e faz a entrega.
+A sua pasta e as suas portas ficam intactas, e você pode continuar trabalhando enquanto ela roda.
+
+Tudo de uma caixa fica em ~/.equipe/caixas/<id>/, ligado à caixa como /caixa:
+- repo/      o clone onde a equipe trabalha (com o .equipe/ dentro: log, prints, estado);
+- home/      a "pasta de usuário" da caixa (sessões do Claude Code, cache do npm);
+- tarefa.md  ou plano.json, o que foi pedido;
+- padroes.md o estudo do repo, que a caixa leva para dentro do clone.
+O estudo de cada repo fica guardado em ~/.equipe/repos/<repo>/padroes.md: a caixa leva na ida e traz
+a versão atualizada na volta. Assim o Rodrigues não estuda o repo do zero a cada tarefa e acha o
+fluxo de entrega que o Deutner anotou com você.
+Se o limite acabar, a pasta fica, e `equipe caixa retomar <id>` continua de onde parou.
+Quando termina, o clone é apagado e só o registro fica (registro/.equipe), para consulta.
+
+Os segredos vêm de ~/.equipe/segredos.env (veja `equipe configurar`). Eles nunca vão para a imagem.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+from datetime import datetime
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+VERSAO = json.loads((RAIZ / ".claude-plugin" / "plugin.json").read_text())["version"]
+IMAGEM = f"national-team:{VERSAO}"
+PASTA = Path(os.environ.get("EQUIPE_PASTA", Path.home() / ".equipe"))
+# Outro arquivo de segredos (ex.: um perfil pessoal e outro do serviço): EQUIPE_SEGREDOS=/caminho/arquivo.env
+SEGREDOS = Path(os.environ.get("EQUIPE_SEGREDOS", PASTA / "segredos.env"))
+CAIXAS = PASTA / "caixas"
+REPOS = PASTA / "repos"
+
+
+def problemas() -> list[str]:
+    """O que falta para a caixa funcionar. Vazio = pronta."""
+    faltando = []
+    if not shutil.which("docker"):
+        return ["o Docker não está instalado"]
+    if subprocess.run(["docker", "info"], capture_output=True).returncode != 0:
+        faltando.append("o Docker não está rodando (ou o seu usuário não tem acesso a ele)")
+    if not SEGREDOS.exists():
+        faltando.append(f"faltam os segredos ({SEGREDOS}): rode `equipe configurar`")
+    if subprocess.run(["docker", "image", "inspect", IMAGEM], capture_output=True).returncode != 0:
+        faltando.append(f"falta a imagem {IMAGEM}: rode `equipe configurar` (ele monta a imagem)")
+    return faltando
+
+
+def construir_imagem() -> int:
+    return subprocess.call(["docker", "build", "-t", IMAGEM, "-f", str(RAIZ / "docker" / "Dockerfile"), str(RAIZ)])
+
+
+def abrir(origem: str, tarefa: Path | None = None, plano: Path | None = None, falso: bool = False) -> int:
+    """Abre uma caixa nova para uma tarefa (o Rodrigues planeja) ou para um plano pronto."""
+    caixa_id = datetime.now().strftime("%Y%m%d-%H%M%S")
+    pasta = CAIXAS / caixa_id
+    if "://" not in origem and not origem.startswith("git@"):
+        origem = str(Path(origem).resolve())  # caminho local: guarda o absoluto
+    (pasta / "home").mkdir(parents=True)
+    fonte, montagens = _fonte(origem)
+
+    if plano:
+        shutil.copy(plano, pasta / "plano.json")
+        pedido = ["--plano", "/caixa/plano.json"]
+    else:
+        shutil.copy(tarefa, pasta / "tarefa.md")
+        pedido = ["--tarefa", "/caixa/tarefa.md"]
+    estudo = _estudo(origem, fonte)
+    if estudo:
+        shutil.copy(estudo, pasta / "padroes.md")
+    (pasta / "caixa.json").write_text(json.dumps({"origem": origem, "fonte": fonte, "imagem": IMAGEM}, indent=2))
+
+    print(f"caixa {caixa_id}: {pasta}", flush=True)
+    comando = ["equipe", "dentro-da-caixa", "--fonte", fonte, *pedido, *(["--falso"] if falso else [])]
+    codigo = _rodar(caixa_id, comando, montagens)
+    _guardar_registro(pasta, codigo)
+    return codigo
+
+
+def retomar(caixa_id: str) -> int:
+    pasta = CAIXAS / caixa_id
+    if not (pasta / "repo").exists():
+        print(f"não há o que retomar na caixa {caixa_id} (ela já terminou ou não existe)")
+        return 1
+    fonte = json.loads((pasta / "caixa.json").read_text())["fonte"]
+    montagens = _fonte(json.loads((pasta / "caixa.json").read_text())["origem"])[1]
+    codigo = _rodar(caixa_id, ["equipe", "retomar", "--repo", "/caixa/repo"], montagens if fonte == "/origem" else [])
+    _guardar_registro(pasta, codigo)
+    return codigo
+
+
+def _rodar(caixa_id: str, comando: list[str], montagens: list[str]) -> int:
+    docker = [
+        "docker", "run", "--rm", "--name", f"national-team-{caixa_id}",
+        "--user", f"{os.getuid()}:{os.getgid()}",  # os arquivos da caixa ficam com o seu usuário, não com o root
+        "--env-file", str(SEGREDOS),
+        "-e", "HOME=/caixa/home",
+        "-e", f"TZ={_fuso()}",  # o relógio da caixa no seu fuso (sem isso, é UTC)
+        "--shm-size", "1g",  # o Chromium precisa de memória compartilhada
+        "-v", f"{CAIXAS / caixa_id}:/caixa",
+        *montagens,
+        IMAGEM, *comando,
+    ]
+    return subprocess.call(docker)
+
+
+def _guardar_registro(pasta: Path, codigo: int) -> None:
+    """Traz o estudo do repo de volta. Se terminou (0) ou o porteiro recusou (4), apaga o clone e guarda só o .equipe/."""
+    estudo = pasta / "repo" / ".equipe" / "padroes.md"
+    if estudo.exists():
+        destino = REPOS / _nome_do_repo(json.loads((pasta / "caixa.json").read_text())["fonte"], pasta)
+        destino.mkdir(parents=True, exist_ok=True)
+        shutil.copy(estudo, destino / "padroes.md")
+    if codigo not in (0, 4) or not (pasta / "repo").exists():
+        return
+    registro = pasta / "registro"
+    registro.mkdir(exist_ok=True)
+    if (pasta / "repo" / ".equipe").exists():
+        shutil.move(str(pasta / "repo" / ".equipe"), str(registro / ".equipe"))
+    shutil.rmtree(pasta / "repo")
+    print(f"o registro desta caixa ficou em {registro}/.equipe (equipe status --repo {registro})", flush=True)
+
+
+def _estudo(origem: str, fonte: str) -> Path | None:
+    """O estudo do repo para levar à caixa: o da sua pasta (o Deutner mantém), ou o guardado da última caixa."""
+    if "://" not in origem and not origem.startswith("git@"):
+        local = Path(origem).resolve() / ".equipe" / "padroes.md"
+        if local.exists():
+            return local
+    if fonte == "/origem":
+        return None  # sem remoto, o estudo só pode vir da própria pasta (acima)
+    guardado = REPOS / _nome_do_repo(fonte, None) / "padroes.md"
+    return guardado if guardado.exists() else None
+
+
+def _nome_do_repo(fonte: str, pasta: Path | None) -> str:
+    """https://github.com/dono/repo.git → github.com__dono__repo (o nome da pasta em ~/.equipe/repos)."""
+    if fonte == "/origem":  # repo local sem remoto: o nome da pasta
+        origem = json.loads((pasta / "caixa.json").read_text())["origem"] if pasta else ""
+        return f"local__{Path(origem).name}"
+    limpo = fonte.split("://", 1)[-1].removesuffix(".git").strip("/")
+    return limpo.replace("/", "__").replace(":", "_")
+
+
+def _fuso() -> str:
+    if os.environ.get("TZ"):
+        return os.environ["TZ"]
+    try:
+        return Path("/etc/timezone").read_text().strip()
+    except OSError:
+        pass
+    destino = str(Path("/etc/localtime").resolve())  # ex.: /usr/share/zoneinfo/America/Sao_Paulo
+    return destino.split("zoneinfo/", 1)[1] if "zoneinfo/" in destino else "UTC"
+
+
+def _fonte(origem: str) -> tuple[str, list[str]]:
+    """De onde a caixa clona. Um caminho local vira o endereço do remoto dele, se tiver."""
+    if "://" in origem or origem.startswith("git@"):
+        return _https(origem), []
+    local = Path(origem).resolve()
+    remoto = subprocess.run(["git", "remote", "get-url", "origin"], cwd=local, capture_output=True, text=True)
+    if remoto.returncode == 0 and remoto.stdout.strip():
+        return _https(remoto.stdout.strip()), []
+    return "/origem", ["-v", f"{local}:/origem:ro"]  # sem remoto: clona da sua pasta, só para leitura
+
+
+def _https(url: str) -> str:
+    """git@github.com:dono/repo.git → https://github.com/dono/repo.git (a caixa usa token, não chave SSH)."""
+    if url.startswith("git@"):
+        host, caminho = url[4:].split(":", 1)
+        return f"https://{host}/{caminho}"
+    return url

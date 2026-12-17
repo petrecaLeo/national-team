@@ -62,11 +62,35 @@ def preparar(estado: dict) -> dict:
 
     if git(repo, "branch", "--show-current").strip() != branch:
         if _existe(repo, f"refs/heads/{branch}"):
-            git(repo, "switch", branch)  # a branch já existe: continua nela
+            git(repo, "switch", branch)  # a branch já existe aqui: continua nela
         else:
-            git(repo, "switch", "-c", branch, _ponto_de_partida(repo, estado["plano"]["entrega"]["sai_de"]))
+            partida = _ponto_de_partida(repo, estado["plano"]["entrega"]["sai_de"])
+            branch = _nome_livre(repo, branch)
+            git(repo, "switch", "-c", branch, partida)
+
+    if os.environ.get("EQUIPE_NA_CAIXA"):  # clone novo na caixa Docker: instala o projeto
+        for comando in estado["plano"]["ambiente"]["instalar"]:
+            r = subprocess.run(comando, shell=True, cwd=repo, capture_output=True, text=True, timeout=1800)
+            if r.returncode != 0:
+                fim = "\n".join((r.stdout + r.stderr).strip().splitlines()[-30:])
+                raise NaoDaPraComecar(f"`{comando}` falhou ao instalar o projeto:\n{fim}")
 
     return {"branch": branch, "base": git(repo, "rev-parse", "--short", "HEAD").strip()}
+
+
+def _nome_livre(repo: str, branch: str) -> str:
+    """Se o remoto já tem uma branch com esse nome (ex.: um card refeito), usa branch-2, branch-3..."""
+    if subprocess.run(["git", "remote", "get-url", "origin"], cwd=repo, capture_output=True).returncode != 0:
+        return branch
+    r = subprocess.run(
+        ["git", "ls-remote", "--heads", "origin"], cwd=repo, capture_output=True, text=True,
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"}, timeout=120,
+    )
+    no_remoto = {linha.split("refs/heads/", 1)[1] for linha in r.stdout.splitlines() if "refs/heads/" in linha}
+    nome, n = branch, 2
+    while nome in no_remoto or _existe(repo, f"refs/heads/{nome}"):
+        nome, n = f"{branch}-{n}", n + 1
+    return nome
 
 
 def _existe(repo: str, ref: str) -> bool:
@@ -91,27 +115,65 @@ def _ponto_de_partida(repo: str, sai_de: str) -> str:
 def commitar(etapa: dict, estado: dict) -> dict:
     """Commita exatamente os arquivos que a conferência registrou (o que o Westim mudou)."""
     repo = estado["repo"]
-    conferido = next(
-        h for h in reversed(estado["historico"]) if h["etapa"] == etapa["id"] and h["agente"] == "conferir"
-    )
-    git(repo, "add", "-A", "--", *conferido["arquivos"])
+    git(repo, "add", "-A", "--", *_conferido(etapa, estado)["arquivos"])
     r = subprocess.run(["git", "commit", "-m", etapa["commit"]], cwd=repo, capture_output=True, text=True)
     if r.returncode != 0:  # quase sempre um hook do repo (lint-staged, commitlint...)
         saida = (r.stdout + r.stderr).strip().splitlines()
         return {"passou": False, "motivo": "o commit falhou (hook do repo?):\n" + "\n".join(saida[-40:])}
-    return {"passou": True, "motivo": "", "hash": git(repo, "rev-parse", "--short", "HEAD").strip(), "sobras": _guardar_sobras(estado)}
+    return {"passou": True, "motivo": "", "hash": git(repo, "rev-parse", "--short", "HEAD").strip(), "sobras": limpar(etapa, estado)}
 
 
-def _guardar_sobras(estado: dict) -> list[str]:
-    """Arquivos novos que apareceram depois da conferência (ex.: um print da Ohara fora da pasta certa).
+def limpar(etapa: dict, estado: dict) -> list[str]:
+    """Põe de lado o que mudou no repo depois da conferência e não é do Westim.
 
-    Eles não entram no commit e vão para .equipe/execucoes/<id>/sobras/, para a próxima etapa começar limpa.
+    Ex.: um print que a Ohara salvou fora da pasta certa, ou um arquivo de dados que os testes alteraram.
+    Os arquivos novos vão para .equipe/execucoes/<id>/sobras/; as alterações em arquivos que já existiam
+    viram um .patch lá, e o arquivo volta ao que era. Assim nada disso entra num commit.
+    Roda depois do commit e antes de o Westim voltar a uma etapa reprovada.
     """
     repo = estado["repo"]
-    novos = [c for c in git(repo, "ls-files", "--others", "--exclude-standard", "-z").split("\0") if c and not c.startswith(".equipe/")]
-    destino = Path(repo, ".equipe", "execucoes", estado["execucao"], "sobras")
-    for caminho in novos:
-        alvo = destino / caminho
-        alvo.parent.mkdir(parents=True, exist_ok=True)
-        Path(repo, caminho).rename(alvo)
-    return novos
+    conferido = _conferido(etapa, estado)
+    if not conferido or not conferido["passou"]:
+        return []  # a conferência não passou: a Ohara e o Soares nem rodaram, então não há sobra deles
+    sobras = [c for c in mudancas(repo) if c not in set(conferido["arquivos"])]
+    if not sobras:
+        return []
+
+    destino = _pasta(estado, "sobras") / f"etapa-{etapa['id']}-volta-{estado['voltas']}"
+    destino.mkdir(parents=True, exist_ok=True)
+    novos = set(git(repo, "ls-files", "--others", "--exclude-standard", "-z").split("\0"))
+    alterados = [c for c in sobras if c not in novos]
+    for caminho in sobras:
+        if caminho in novos:
+            alvo = destino / caminho
+            alvo.parent.mkdir(parents=True, exist_ok=True)
+            Path(repo, caminho).rename(alvo)
+    if alterados:
+        (destino / "alteracoes.patch").write_text(git(repo, "diff", "--binary", "HEAD", "--", *alterados))
+        git(repo, "restore", "--source=HEAD", "--staged", "--worktree", "--", *alterados)
+    return sobras
+
+
+def descartar(etapa: dict, estado: dict) -> str | None:
+    """Etapa pulada: guarda num .patch tudo o que não foi commitado e deixa o repo limpo para a próxima."""
+    repo = estado["repo"]
+    if not mudancas(repo):
+        return None
+    git(repo, "add", "-A")  # a .equipe/ está no .git/info/exclude, então fica de fora
+    patch = _pasta(estado, "puladas") / f"etapa-{etapa['id']}.patch"
+    patch.write_text(git(repo, "diff", "--cached", "--binary", "HEAD"))
+    git(repo, "reset", "--quiet", "--hard", "HEAD")  # seguro: o repo estava limpo no começo, e tudo está no .patch
+    return str(patch.relative_to(repo))
+
+
+def _conferido(etapa: dict, estado: dict) -> dict | None:
+    """O último registro da conferência desta etapa."""
+    return next(
+        (h for h in reversed(estado["historico"]) if h["etapa"] == etapa["id"] and h["agente"] == "conferir"), None
+    )
+
+
+def _pasta(estado: dict, nome: str) -> Path:
+    pasta = Path(estado["repo"], ".equipe", "execucoes", estado["execucao"], nome)
+    pasta.mkdir(parents=True, exist_ok=True)
+    return pasta

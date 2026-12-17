@@ -110,7 +110,10 @@ def chamar_claude(
     )
 
     # Se a ANTHROPIC_API_KEY estiver no ambiente, o claude -p cobra da API em vez de usar o login.
-    env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+    # Por isso ela é tirada, a não ser que a pessoa tenha escolhido pagar pela API (equipe configurar).
+    env = dict(os.environ)
+    if env.get("EQUIPE_USAR_API_KEY") != "1":
+        env.pop("ANTHROPIC_API_KEY", None)
 
     try:
         proc = subprocess.run(

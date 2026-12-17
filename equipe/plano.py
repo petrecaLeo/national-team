@@ -31,6 +31,7 @@ class Servico(BaseModel):
 
 
 class Ambiente(BaseModel):
+    instalar: list[str] = Field(default=[], description="Comandos para instalar o projeto num clone novo (ex.: npm ci). Só a caixa Docker roda; na sua pasta, já está instalado")
     servicos: list[Servico] = Field(default=[], description="O que subir para testar. Vazio se não há app para rodar (ex.: uma lib)")
     verificacao: list[str] = Field(default=[], description="Comandos que o motor roda depois do Westim e antes da Ohara: lint, checagem de tipos, testes. Só os que o repo já usa")
     acesso: str = Field(default="", description="Como entrar no app para testar (usuário de teste, onde está a senha). Vazio se não precisa de login")

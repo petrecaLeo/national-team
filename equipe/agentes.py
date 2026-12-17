@@ -136,6 +136,12 @@ SCHEMA_SOARES = {
 def westim(etapa: dict, estado: dict) -> dict:
     ag = carregar("westim")
     anterior = _ultimo(estado, etapa, "westim")
+    if estado.get("ultima_tentativa") and not (anterior or {}).get("ultima"):
+        # Modo sozinho, 3 voltas reprovadas: conversa NOVA (para não insistir no mesmo caminho) e esforço alto.
+        motivos = [h["motivo"] for h in estado["historico"] if h["etapa"] == etapa["id"] and h.get("passou") is False]
+        prompt = prompts.westim_ultima_tentativa(etapa, estado, motivos)
+        d = _rodar(ag, prompt, SCHEMA_WESTIM, etapa, estado, ag.esforco_nas_voltas or ag.esforco, None)
+        return {**d, "ultima": True}
     if anterior:  # voltou reprovado: continua a conversa e pensa mais
         prompt, esforco = prompts.westim_de_novo(estado), ag.esforco_nas_voltas or ag.esforco
     else:
@@ -216,5 +222,7 @@ def _evidencias(etapa: dict, estado: dict) -> Path:
 def _mcp(ag: Agente, etapa: dict, estado: dict) -> dict | None:
     if "playwright" not in ag.mcp:
         return None
-    args = ["-y", PLAYWRIGHT_MCP, "--headless", "--isolated", "--output-dir", str(_evidencias(etapa, estado))]
+    # --browser chromium: o Chromium do Playwright. Sem isso, o MCP procura o Google Chrome do sistema,
+    # que a caixa não tem (e quem instalou só o Chromium também não).
+    args = ["-y", PLAYWRIGHT_MCP, "--headless", "--isolated", "--browser", "chromium", "--output-dir", str(_evidencias(etapa, estado))]
     return {"playwright": {"command": "npx", "args": args}}
