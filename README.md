@@ -32,7 +32,7 @@ O que precisa estar na máquina:
 /deutner quero filtrar a lista de pedidos por período
 ```
 
-A skill aparece como `/nation-team:deutner`; digitando `/deutner`, o autocompletar acha.
+O nome completo da skill é `/nation-team:deutner`. Ele só é necessário se outro plugin também tiver uma skill `deutner`.
 
 Ele conversa, mostra o plano e, quando você disser "manda ver", dispara a equipe. Pergunte "como tá?" quando quiser. Se uma etapa travar depois de 3 voltas, ele te pergunta se tenta de novo, pula ou para.
 
