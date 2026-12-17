@@ -1,12 +1,12 @@
 {
-  "name": "nation-team",
+  "name": "national-team",
   "owner": {
     "name": "petrecaLeo"
   },
   "description": "A equipe de agentes do petrecaLeo para o Claude Code.",
   "plugins": [
     {
-      "name": "nation-team",
+      "name": "national-team",
       "source": "./",
       "description": "Uma equipe de agentes para tarefas de código em qualquer repo: o Deutner planeja com você, e o Westim (dev), a Ohara (QA) e o Soares (revisor) executam em segundo plano, um commit por etapa."
     }

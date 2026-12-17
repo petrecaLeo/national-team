@@ -1,10 +1,10 @@
 {
-  "name": "nation-team",
+  "name": "national-team",
   "version": "0.1.0",
   "description": "Uma equipe de agentes para tarefas de código em qualquer repo: o Deutner planeja com você, e o Westim (dev), a Ohara (QA) e o Soares (revisor) executam em segundo plano, um commit por etapa.",
   "author": {
     "name": "petrecaLeo"
   },
-  "repository": "https://github.com/petrecaLeo/nation-team",
+  "repository": "https://github.com/petrecaLeo/national-team",
   "license": "MIT"
 }

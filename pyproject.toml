@@ -1,5 +1,5 @@
 [project]
-name = "nation-team"
+name = "national-team"
 version = "0.1.0"
 description = "Equipe de agentes (planejador, dev, QA e revisor) que trabalha em qualquer repo, um commit por etapa."
 requires-python = ">=3.11"

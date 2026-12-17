@@ -1,4 +1,4 @@
-# nation team
+# national team
 
 Uma equipe de agentes para o Claude Code, que trabalha em qualquer repo como se fosse gente do time.
 
@@ -17,8 +17,8 @@ As regras de cada um estão em [`equipe/regras/`](equipe/regras/).
 ## Instalar
 
 ```
-/plugin marketplace add petrecaLeo/nation-team
-/plugin install nation-team@nation-team
+/plugin marketplace add petrecaLeo/national-team
+/plugin install national-team@national-team
 ```
 
 O que precisa estar na máquina:
@@ -32,7 +32,7 @@ O que precisa estar na máquina:
 /deutner quero filtrar a lista de pedidos por período
 ```
 
-O nome completo da skill é `/nation-team:deutner`. Ele só é necessário se outro plugin também tiver uma skill `deutner`.
+O nome completo da skill é `/national-team:deutner`. Ele só é necessário se outro plugin também tiver uma skill `deutner`.
 
 Ele conversa, mostra o plano e, quando você disser "manda ver", dispara a equipe. Pergunte "como tá?" quando quiser. Se uma etapa travar depois de 3 voltas, ele te pergunta se tenta de novo, pula ou para.
 

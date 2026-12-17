@@ -506,7 +506,7 @@ wheels = [
 ]
 
 [[package]]
-name = "nation-team"
+name = "national-team"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
