@@ -3,14 +3,17 @@
 Cada item que falta vem com o que é, para que serve e como instalar. Cada segredo vem com para que serve,
 como gerar e onde fica. Os segredos são digitados escondidos no terminal da pessoa e vão para
 ~/.equipe/segredos.env, que só ela consegue ler. Eles nunca passam pela conversa com o Claude.
+Rodar de novo serve para trocar um segredo: Enter mantém o que já está guardado.
 """
 
-import getpass
 import os
 import platform
 import re
+import select
 import shutil
 import subprocess
+import sys
+import termios
 from pathlib import Path
 
 from . import caixa
@@ -42,8 +45,12 @@ PARA_O_DEUTNER = [
 SEGURANCA = f"""   Onde ficam: em {caixa.SEGREDOS}, com permissão só para o seu usuário.
    Não ficam em nenhum repo, não entram na imagem Docker e não passam pela conversa com o Claude:
    você digita escondido, aqui no terminal. A caixa só recebe os segredos na hora em que roda.
-   Para ver quais existem (sem mostrar os valores): equipe configurar --checar
+   Valem para todos os repos. Para ver quais existem (sem mostrar os valores): equipe configurar --checar
+   Para trocar um: rode `equipe configurar` de novo (Enter mantém o que já está guardado).
    Para apagar tudo: rm {caixa.SEGREDOS}"""
+
+# Tamanho mínimo de cada segredo: pega o token que foi colado pela metade.
+MINIMO = {"CLAUDE_CODE_OAUTH_TOKEN": 90, "ANTHROPIC_API_KEY": 90, "GITHUB_TOKEN": 40}
 
 
 def checar() -> int:
@@ -63,9 +70,13 @@ def checar() -> int:
         tudo_ok &= _item("Docker rodando, com acesso do seu usuário", docker_ok, "sem isso a caixa não sobe",
                          "inicie o Docker; no Linux, para usar sem sudo: sudo usermod -aG docker $USER (e entre de novo na sessão)")
 
-    if caixa.SEGREDOS.exists():
-        chaves = [linha.split("=", 1)[0] for linha in caixa.SEGREDOS.read_text().splitlines() if "=" in linha]
-        print(f"  ✓ segredos guardados ({', '.join(chaves)})")
+    guardados = _guardados()
+    if guardados:
+        print(f"  ✓ segredos guardados ({', '.join(guardados)})")
+        for chave, minimo in MINIMO.items():
+            if chave in guardados and len(guardados[chave]) < minimo:
+                tudo_ok = _item(f"{chave} completo", False, "ele foi colado só pela metade e não funciona",
+                                "equipe configurar   (Enter mantém os outros segredos; só esse é pedido de novo)") and tudo_ok
     else:
         tudo_ok = False
         _item("segredos da caixa", False,
@@ -90,36 +101,23 @@ def configurar() -> int:
     print("A caixa é um computador descartável onde o Rodrigues e a equipe trabalham, num clone do repo.")
     print("Como ela não tem o seu login, precisa de três coisas guardadas nesta máquina:\n")
     print(SEGURANCA + "\n")
+    atuais = _guardados()
+    if atuais:
+        print("Você já tem segredos guardados: em cada item, dá para manter o que está lá.\n")
     segredos = {}
 
     print("─" * 70)
     print("1. Acesso ao Claude: para os agentes dentro da caixa conversarem com o Claude.\n")
-    print("   [1] Token da sua assinatura (recomendado para uso pessoal)")
-    print("       Gasta o limite da sua assinatura, junto com o seu uso do dia.")
-    print("       Como gerar: abra outro terminal e rode `claude setup-token`. Ele abre o navegador,")
-    print("       você confirma, e ele mostra um token que começa com sk-ant-oat. Copie e cole aqui.")
-    print("       O token é pessoal: não compartilhe. Trate como uma senha.\n")
-    print("   [2] Chave de API (para um robô do time)")
-    print("       Paga por uso, na conta da empresa. Dá para pôr um teto de gasto no painel.")
-    print("       Como gerar: https://console.anthropic.com > API Keys. Começa com sk-ant-api.\n")
-    if _escolha("   Qual você vai usar?", ["1", "2"], "1") == "1":
-        segredos["CLAUDE_CODE_OAUTH_TOKEN"] = _segredo("   Cole o token", r"^sk-ant-oat")
-    else:
-        segredos["ANTHROPIC_API_KEY"] = _segredo("   Cole a chave", r"^sk-ant-api")
-        segredos["EQUIPE_USAR_API_KEY"] = "1"  # sem isso, o motor tira a chave do ambiente para não cobrar sem querer
+    segredos.update(_acesso_claude(atuais))
 
     print("\n" + "─" * 70)
     print("2. Acesso ao GitHub: para a caixa clonar o repo, fazer o push da branch e abrir os PRs.\n")
-    print("   Se você já usa o gh, dá para aproveitar o token dele. Senão, gere um em:")
-    print("   github.com > Settings > Developer settings > Personal access tokens > Fine-grained tokens,")
-    print("   com acesso aos repos que a equipe vai mexer e permissão de leitura e escrita em")
-    print("   Contents e Pull requests.\n")
-    segredos["GITHUB_TOKEN"] = _token_github()
+    segredos["GITHUB_TOKEN"] = _token_github(atuais.get("GITHUB_TOKEN", ""))
 
     print("\n" + "─" * 70)
     print("3. Quem assina os commits feitos na caixa (aparece como autor no GitHub).\n")
-    nome = _pergunta("   Nome", _git_global("user.name"))
-    email = _pergunta("   E-mail", _git_global("user.email"))
+    nome = _pergunta("   Nome", atuais.get("GIT_AUTHOR_NAME") or _git_global("user.name"))
+    email = _pergunta("   E-mail", atuais.get("GIT_AUTHOR_EMAIL") or _git_global("user.email"))
     for papel in ("AUTHOR", "COMMITTER"):
         segredos[f"GIT_{papel}_NAME"], segredos[f"GIT_{papel}_EMAIL"] = nome, email
 
@@ -131,24 +129,103 @@ def configurar() -> int:
     print("\n" + "─" * 70)
     print(f"4. A imagem da caixa ({caixa.IMAGEM}): a caixa já montada, com Node, Chromium, Claude Code e o motor.")
     print("   Monta uma vez. Leva alguns minutos e ocupa uns 4 GB.\n")
-    if _escolha("   Montar agora?", ["s", "n"], "s") == "s":
+    if subprocess.run(["docker", "image", "inspect", caixa.IMAGEM], capture_output=True).returncode == 0:
+        print("   ✓ Já está montada.")
+    elif _escolha("   Montar agora?", ["s", "n"], "s") == "s":
         if caixa.construir_imagem() != 0:
             print("✗ A imagem não foi montada. Veja o erro acima e rode `equipe configurar` de novo.")
             return 1
         print("✓ Imagem pronta.")
 
     atalho = Path.home() / ".local" / "bin" / "equipe"
-    if not atalho.exists():
+    if atalho.is_symlink() and "/plugins/cache/" in os.readlink(atalho):
+        _criar_atalho(atalho)  # o link antigo ficava preso numa versão do plugin
+        print("\n✓ Atalho atualizado: agora acompanha as atualizações do plugin.")
+    elif not atalho.exists():
         print("\n" + "─" * 70)
-        print(f"5. Atalho: para chamar `equipe` de qualquer pasta (o cron também usa), crio um link em {atalho.parent}.\n")
+        print(f"5. Atalho: para chamar `equipe` de qualquer pasta (o cron também usa), crio um em {atalho.parent}.\n")
         if _escolha("   Criar?", ["s", "n"], "s") == "s":
-            atalho.parent.mkdir(parents=True, exist_ok=True)
-            atalho.symlink_to(caixa.RAIZ / "bin" / "equipe")
+            _criar_atalho(atalho)
             print("✓ Atalho criado.")
 
     print("\nPronto! Para conferir: equipe configurar --checar")
     print("Para usar: /rodrigues <tarefa> no Claude Code, ou peça ao /deutner para rodar na caixa.")
     return 0
+
+
+def _criar_atalho(atalho: Path) -> None:
+    """Instalado como plugin, cada versão fica numa pasta (.../national-team/0.2.0/): o atalho chama a mais nova.
+    Fora do plugin (uma cópia do repo), é um link simples."""
+    atalho.parent.mkdir(parents=True, exist_ok=True)
+    atalho.unlink(missing_ok=True)
+    if "/plugins/cache/" not in str(caixa.RAIZ):
+        atalho.symlink_to(caixa.RAIZ / "bin" / "equipe")
+        return
+    versoes = caixa.RAIZ.parent
+    atalho.write_text("#!/bin/sh\n# atalho da national-team: chama a versão instalada mais nova do plugin\n"
+                      f'exec "$(ls -d "{versoes}"/*/bin/equipe | sort -V | tail -n 1)" "$@"\n')
+    atalho.chmod(0o755)
+
+
+def _acesso_claude(atuais: dict) -> dict:
+    chave = next((k for k in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY") if atuais.get(k)), None)
+    if chave and len(atuais[chave]) < MINIMO[chave]:
+        print("   ⚠ O que está guardado está incompleto (foi colado só um pedaço). Vamos guardar de novo.\n")
+    elif chave:
+        tipo = "o token da sua assinatura" if chave == "CLAUDE_CODE_OAUTH_TOKEN" else "uma chave de API"
+        if _escolha(f"   Já tem {tipo} guardado. Manter?", ["s", "n"], "s") == "s":
+            return {k: atuais[k] for k in (chave, "EQUIPE_USAR_API_KEY") if k in atuais}
+
+    print("   [1] Token da sua assinatura (recomendado para uso pessoal)")
+    print("       Gasta o limite da sua assinatura, junto com o seu uso do dia.")
+    print("       Como gerar: abra outro terminal e rode `claude setup-token`. Ele abre o navegador,")
+    print("       você entra com a conta que vai pagar o uso, confirma, e ele mostra um token que")
+    print("       começa com sk-ant-oat. Copie o token inteiro (às vezes ele aparece quebrado em duas")
+    print("       linhas: pode copiar as duas juntas) e cole aqui.")
+    print("       O token é pessoal: não compartilhe. Trate como uma senha.\n")
+    print("   [2] Chave de API (para um robô do time)")
+    print("       Paga por uso, na conta da empresa. Dá para pôr um teto de gasto no painel.")
+    print("       Como gerar: https://console.anthropic.com > API Keys. Começa com sk-ant-api.\n")
+    if _escolha("   Qual você vai usar?", ["1", "2"], "1") == "1":
+        return {"CLAUDE_CODE_OAUTH_TOKEN": _segredo("   Cole o token", r"^sk-ant-oat", MINIMO["CLAUDE_CODE_OAUTH_TOKEN"])}
+    # sem EQUIPE_USAR_API_KEY, o motor tira a chave do ambiente para não cobrar sem querer
+    return {"ANTHROPIC_API_KEY": _segredo("   Cole a chave", r"^sk-ant-api", MINIMO["ANTHROPIC_API_KEY"]),
+            "EQUIPE_USAR_API_KEY": "1"}
+
+
+def _token_github(atual: str) -> str:
+    if len(atual) >= MINIMO["GITHUB_TOKEN"]:
+        dono = _conta_github(atual)
+        if _escolha(f"   Já tem o token {'da conta ' + dono if dono else 'do GitHub'} guardado. Manter?", ["s", "n"], "s") == "s":
+            return atual
+
+    print("   Se você já usa o gh, dá para aproveitar o token dele. Senão, gere um em:")
+    print("   github.com > Settings > Developer settings > Personal access tokens > Fine-grained tokens,")
+    print("   com acesso aos repos que a equipe vai mexer e permissão de leitura e escrita em")
+    print("   Contents e Pull requests.\n")
+    contas = []
+    if shutil.which("gh"):
+        status = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True)
+        contas = re.findall(r"account (\S+)", status.stdout + status.stderr)
+    for conta in dict.fromkeys(contas):
+        if _escolha(f"   Usar a conta {conta}, que já está logada no gh?", ["s", "n"], "s") == "s":
+            return subprocess.run(["gh", "auth", "token", "--user", conta], capture_output=True, text=True).stdout.strip()
+    return _segredo("   Cole o token do GitHub", r"^(gh[pousr]_|github_pat_)", MINIMO["GITHUB_TOKEN"])
+
+
+def _conta_github(token: str) -> str:
+    """De quem é o token, só para mostrar na pergunta. Vazio se não der para saber."""
+    if not shutil.which("gh"):
+        return ""
+    r = subprocess.run(["gh", "api", "user", "--jq", ".login"], capture_output=True, text=True,
+                       env={**os.environ, "GH_TOKEN": token})
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def _guardados() -> dict:
+    if not caixa.SEGREDOS.exists():
+        return {}
+    return dict(linha.split("=", 1) for linha in caixa.SEGREDOS.read_text().splitlines() if "=" in linha)
 
 
 def _item(nome: str, ok: bool, para_que: str, instalar: str) -> bool:
@@ -159,23 +236,36 @@ def _item(nome: str, ok: bool, para_que: str, instalar: str) -> bool:
     return ok
 
 
-def _token_github() -> str:
-    contas = []
-    if shutil.which("gh"):
-        status = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True)
-        contas = re.findall(r"account (\S+)", status.stdout + status.stderr)
-    for conta in dict.fromkeys(contas):
-        if _escolha(f"   Usar a conta {conta}, que já está logada no gh?", ["s", "n"], "s") == "s":
-            return subprocess.run(["gh", "auth", "token", "--user", conta], capture_output=True, text=True).stdout.strip()
-    return _segredo("   Cole o token do GitHub", r"^(gh[pousr]_|github_pat_)")
-
-
-def _segredo(texto: str, formato: str) -> str:
+def _segredo(texto: str, formato: str, minimo: int) -> str:
     while True:
-        valor = getpass.getpass(f"{texto} (não aparece na tela): ").strip()
-        if re.match(formato, valor):
+        valor = _ler_escondido(f"{texto} (não aparece na tela): ")
+        if not re.match(formato, valor):
+            print("   Isso não parece o formato certo. Tente de novo.")
+        elif len(valor) < minimo:
+            print(f"   Veio só um pedaço ({len(valor)} caracteres; o inteiro tem mais de {minimo}).")
+            print("   Copie de novo, do começo ao fim, e cole aqui.")
+        else:
             return valor
-        print("   Isso não parece o formato certo. Tente de novo.")
+
+
+def _ler_escondido(texto: str) -> str:
+    """Como o getpass, mas junta as linhas de um token colado quebrado em duas.
+
+    O getpass lê só a primeira linha e descarta o resto: o token ficava pela metade.
+    """
+    print(texto, end="", flush=True)
+    antes = termios.tcgetattr(0)
+    sem_eco = antes[:]
+    sem_eco[3] &= ~termios.ECHO
+    termios.tcsetattr(0, termios.TCSANOW, sem_eco)
+    try:
+        linhas = [sys.stdin.readline()]
+        while select.select([sys.stdin], [], [], 0.3)[0]:  # o resto da colagem chega junto
+            linhas.append(sys.stdin.readline())
+    finally:
+        termios.tcsetattr(0, termios.TCSANOW, antes)
+        print()
+    return "".join(linha.strip() for linha in linhas)
 
 
 def _pergunta(texto: str, padrao: str) -> str:

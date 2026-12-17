@@ -43,6 +43,11 @@ def problemas() -> list[str]:
         faltando.append("o Docker não está rodando (ou o seu usuário não tem acesso a ele)")
     if not SEGREDOS.exists():
         faltando.append(f"faltam os segredos ({SEGREDOS}): rode `equipe configurar`")
+    else:
+        from .configurar import MINIMO, _guardados
+        cortados = [k for k, v in _guardados().items() if len(v) < MINIMO.get(k, 0)]
+        if cortados:
+            faltando.append(f"{', '.join(cortados)} foi colado pela metade: rode `equipe configurar` (Enter mantém os outros)")
     if subprocess.run(["docker", "image", "inspect", IMAGEM], capture_output=True).returncode != 0:
         faltando.append(f"falta a imagem {IMAGEM}: rode `equipe configurar` (ele monta a imagem)")
     return faltando

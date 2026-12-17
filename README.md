@@ -37,6 +37,8 @@ O que precisa estar na máquina:
   - **GitHub:** um token, para clonar, fazer push e abrir PRs.
   - **O nome e o e-mail** que assinam os commits.
 
+  Configura uma vez e vale para todos os repos. Para trocar um segredo, rode `equipe configurar` de novo: Enter mantém o que já está guardado.
+
   Quem usa contas diferentes (uma pessoal e outra do trabalho) pode ter um arquivo de segredos para cada uma e escolher na hora: `EQUIPE_SEGREDOS=~/.equipe/trabalho.env equipe caixa ...`.
 
 ## Usar
