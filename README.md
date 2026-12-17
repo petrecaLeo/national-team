@@ -36,7 +36,9 @@ O nome completo da skill é `/nation-team:deutner`. Ele só é necessário se ou
 
 Ele conversa, mostra o plano e, quando você disser "manda ver", dispara a equipe. Pergunte "como tá?" quando quiser. Se uma etapa travar depois de 3 voltas, ele te pergunta se tenta de novo, pula ou para.
 
-A equipe trabalha numa branch nova, na pasta do repo, e precisa da árvore limpa para começar. Tudo dela fica em `.equipe/`, que o motor tira do git sozinho, por `.git/info/exclude`:
+A equipe trabalha numa branch nova, na pasta do repo, e precisa da árvore limpa para começar.
+
+A branch sai da branch base do repo (normalmente a main, nunca a stg). No fim, o Deutner oferece o push e os PRs para as branches de destino (por exemplo, stg e main). Na primeira tarefa em cada repo, ele descobre esse fluxo nos PRs antigos e no CI e confirma com você. A equipe nunca faz merge: passos como subir a stg na mão ficam com você. Tudo dela fica em `.equipe/`, que o motor tira do git sozinho, por `.git/info/exclude`:
 
 | Arquivo | O que guarda |
 |---|---|

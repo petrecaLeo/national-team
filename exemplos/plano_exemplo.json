@@ -3,6 +3,11 @@
   "historia": "Como atendente, quero filtrar a lista de pedidos por um período de datas, para achar rápido os pedidos de um cliente que liga dizendo 'comprei semana passada'.",
   "objetivo": "Na tela de pedidos, a atendente escolhe uma data inicial e uma final e vê só os pedidos desse período. O filtro sobrevive ao F5 e pode ser compartilhado por link.",
   "branch": "feat/filtro-data-pedidos",
+  "entrega": {
+    "sai_de": "main",
+    "prs_para": ["stg", "main"],
+    "obs": "a stg é subida na mão pelo time depois do PR aprovado; a equipe não faz"
+  },
   "decisoes": [],
   "padroes": {
     "stack": "Node 20 + Express 4 no back (pasta api/); React 18 + Vite 5 + Tailwind 3.4 + tailwind-variants 0.2 no front (pasta web/). Datas com date-fns 3.",

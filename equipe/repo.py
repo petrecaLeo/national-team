@@ -3,6 +3,7 @@
 Na v2, o preparar vira "clonar numa caixa Docker"; o resto continua igual.
 """
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -60,10 +61,31 @@ def preparar(estado: dict) -> dict:
         )
 
     if git(repo, "branch", "--show-current").strip() != branch:
-        existe = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], cwd=repo).returncode == 0
-        git(repo, "switch", branch) if existe else git(repo, "switch", "-c", branch)
+        if _existe(repo, f"refs/heads/{branch}"):
+            git(repo, "switch", branch)  # a branch já existe: continua nela
+        else:
+            git(repo, "switch", "-c", branch, _ponto_de_partida(repo, estado["plano"]["entrega"]["sai_de"]))
 
     return {"branch": branch, "base": git(repo, "rev-parse", "--short", "HEAD").strip()}
+
+
+def _existe(repo: str, ref: str) -> bool:
+    return subprocess.run(["git", "rev-parse", "--verify", "--quiet", ref], cwd=repo, capture_output=True).returncode == 0
+
+
+def _ponto_de_partida(repo: str, sai_de: str) -> str:
+    """De onde a branch nova sai: a versão mais nova de `sai_de` no remoto, se der; senão, a local."""
+    if subprocess.run(["git", "remote", "get-url", "origin"], cwd=repo, capture_output=True).returncode == 0:
+        # GIT_TERMINAL_PROMPT=0: se o git pedir senha, falha na hora em vez de travar esperando alguém digitar.
+        busca = subprocess.run(
+            ["git", "fetch", "--quiet", "origin", sai_de], cwd=repo, capture_output=True,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"}, timeout=120,
+        )
+        if busca.returncode == 0 and _existe(repo, f"refs/remotes/origin/{sai_de}"):
+            return f"origin/{sai_de}"
+    if _existe(repo, f"refs/heads/{sai_de}"):
+        return sai_de
+    raise NaoDaPraComecar(f"a branch {sai_de}, de onde a tarefa deveria sair, não existe neste repo")
 
 
 def commitar(etapa: dict, estado: dict) -> dict:

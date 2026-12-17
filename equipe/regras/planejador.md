@@ -26,6 +26,7 @@ Se `.equipe/padroes.md` existe, leia. Ele diz em que commit foi escrito: confira
 - **O que o time aprova hoje:** `git log --oneline -30`, e `git show` em 3 a 5 commits recentes parecidos com a tarefa. O padrão mais recente vale mais que o antigo.
 - **Commits e branches:** o padrão das mensagens (`git log --format=%s -30`) e dos nomes de branch (`git branch -a`, merges no log).
 - **Como subir e verificar:** scripts do package.json, docker-compose, README. Quais comandos sobem cada serviço, em que URL, e quais comandos verificam (lint, tipos, testes).
+- **Fluxo de entrega:** de que branch as tarefas saem e para quais branches vão os PRs. Veja os PRs já aceitos (`gh pr list --state merged --limit 30 --json baseRefName,headRefName`, se o gh estiver disponível), as branches que existem (main, stg, develop...), os arquivos de CI (qual branch publica em qual ambiente) e o README ou o CONTRIBUTING. Anote também os passos que o time faz na mão (ex.: subir a stg pelo terminal).
 
 Salve o estudo em `.equipe/padroes.md`, com o hash do commit (`git rev-parse --short HEAD`) no topo. A pasta `.equipe/` nunca vai para o git.
 
@@ -54,6 +55,7 @@ O plano é um JSON no formato do motor (`equipe schema` mostra o formato complet
 - `historia`: o pedido original, como veio, mais o que ficou combinado;
 - `objetivo`: o resultado final esperado, do ponto de vista de quem pediu;
 - `branch`: no padrão do repo;
+- `entrega`: de onde a branch sai (`sai_de`), para onde vão os PRs (`prs_para`) e os passos que ficam com a pessoa (`obs`), tirados do fluxo de entrega do `padroes.md`;
 - `padroes`: o resumo do `.equipe/padroes.md` que importa para esta tarefa, com os arquivos de referência;
 - `ambiente`: os serviços a subir (comando, pasta, URL), os comandos de verificação e como entrar no app para testar;
 - `etapas`.
@@ -61,5 +63,6 @@ O plano é um JSON no formato do motor (`equipe schema` mostra o formato complet
 Escreva para quem não conhece nada: caminhos completos, nomes exatos, sem "aquele componente" ou "como de costume". Seja direto, sem enrolação, e completo.
 
 ## Dúvidas
-- **Deutner:** pergunte à pessoa. Junte as dúvidas e pergunte de uma vez, com opções e a sua recomendação. Pergunte o que só ela sabe (regra de negócio, escopo, prioridade, comportamento esperado); o que o código responde, descubra sozinho.
+- **Deutner:** pergunte à pessoa. Junte as dúvidas e pergunte de uma vez, com opções e a sua recomendação. Pergunte o que só ela sabe (regra de negócio, escopo, prioridade, comportamento esperado); o que o código responde, descubra sozinho. Na primeira tarefa em cada repo, confirme com ela o fluxo de entrega que você encontrou e anote no `padroes.md`: daí em diante, ele já está decidido.
 - **Rodrigues:** ninguém vai responder. Procure no código, no histórico e na história. Se ainda faltar, escolha a opção mais simples e fácil de desfazer, e registre em `decisoes` o que decidiu e por quê. Se a tarefa estiver vaga demais para um plano honesto, não invente: diga exatamente o que falta.
+- **O fluxo de entrega nunca é chutado.** O Rodrigues só usa o que está anotado no `padroes.md`. Se não houver nada anotado, a branch sai da branch padrão do repo, `prs_para` fica vazio (ninguém abre PR) e a falta vai em `decisoes`.

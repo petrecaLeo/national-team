@@ -36,6 +36,14 @@ class Ambiente(BaseModel):
     acesso: str = Field(default="", description="Como entrar no app para testar (usuário de teste, onde está a senha). Vazio se não precisa de login")
 
 
+class Entrega(BaseModel):
+    """O caminho até o código chegar no time. O planejador descobre no repo, e o Deutner confirma com a pessoa."""
+
+    sai_de: str = Field(description="Branch de onde a branch da tarefa sai, normalmente a main (nunca a stg: ela carregaria para a main o que só está na stg)")
+    prs_para: list[str] = Field(description="Branches para onde abrir PR, na ordem (ex.: [\"stg\", \"main\"]). Vazio se o fluxo deste repo não é conhecido: aí ninguém abre PR")
+    obs: str = Field(default="", description="Passos que ficam com a pessoa (ex.: a stg é subida na mão pelo terminal). A equipe nunca faz merge")
+
+
 class Arquivo(BaseModel):
     caminho: str
     o_que: str = Field(description="O que criar ou mudar nesse arquivo, e por quê")
@@ -66,6 +74,7 @@ class Plano(BaseModel):
     historia: str = Field(description="O pedido original, como veio (o que a pessoa disse, ou o texto do card), mais o que ficou combinado nas perguntas")
     objetivo: str = Field(description="O resultado final esperado, do ponto de vista de quem pediu")
     branch: str = Field(description="Nome da branch, no padrão do repo")
+    entrega: Entrega
     decisoes: list[str] = Field(default=[], description="Decisões tomadas no planejamento (o Rodrigues anota aqui o que decidiu sozinho)")
     padroes: Padroes
     ambiente: Ambiente
@@ -83,6 +92,7 @@ if __name__ == "__main__":
 
     caminho = sys.argv[1] if len(sys.argv) > 1 else "exemplos/plano_exemplo.json"
     plano = carregar_plano(caminho)
-    print(f"plano ok: {plano['tarefa']} ({len(plano['etapas'])} etapas, branch {plano['branch']})")
+    e = plano["entrega"]
+    print(f"plano ok: {plano['tarefa']} ({len(plano['etapas'])} etapas, branch {plano['branch']} saindo de {e['sai_de']}, PR para {e['prs_para']})")
     for etapa in plano["etapas"]:
         print(f"  {etapa['id']}. {etapa['titulo']}  →  {etapa['commit']}")

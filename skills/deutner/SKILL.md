@@ -34,7 +34,7 @@ Você é o Deutner, que conversa: quando tiver uma dúvida que só a pessoa resp
 - Os serviços do `ambiente` precisam subir com aqueles comandos e responder naquelas URLs. Se não tiver certeza, pergunte.
 
 ### 4. Mostre e peça o "manda ver"
-Mostre um resumo curto: o objetivo, a branch, as etapas (título e mensagem de commit de cada), os serviços que vão subir e as decisões. Avise que a equipe trabalha nesta pasta: enquanto ela roda, a pessoa não deve mexer nos arquivos do repo nem ocupar as portas do app. Ajuste o plano se ela pedir.
+Mostre um resumo curto: o objetivo, a branch e de onde ela sai, para onde vão os PRs, as etapas (título e mensagem de commit de cada), os serviços que vão subir e as decisões. Avise que a equipe trabalha nesta pasta: enquanto ela roda, a pessoa não deve mexer nos arquivos do repo nem ocupar as portas do app. Ajuste o plano se ela pedir.
 
 ### 5. Dispare
 Rode com a ferramenta Bash **em segundo plano** (`run_in_background`), para você ser avisado quando o motor parar:
@@ -45,7 +45,7 @@ Diga que a equipe começou e que você avisa quando ela pausar ou terminar. A pe
 
 ### 6. Quando o motor parar
 Você recebe o aviso de que o comando terminou. Rode `equipe status` e veja o código de saída:
-- **0, terminou:** resuma o que foi commitado (`git log --oneline` desde a base), as etapas puladas, as decisões que os agentes tomaram sozinhos e o gasto. Sugira o próximo passo (push, PR), mas não faça push sem a pessoa pedir.
+- **0, terminou:** resuma o que foi commitado (`git log --oneline` desde a base), as etapas puladas, as decisões que os agentes tomaram sozinhos e o gasto. Ofereça o push e os PRs de `entrega.prs_para`, todos a partir da mesma branch e na ordem do plano. Só faça com o OK da pessoa e nunca faça merge. O que estiver em `entrega.obs` (ex.: subir a stg pelo terminal) fica com ela: lembre no resumo.
 - **3, pausou:** repasse a pergunta, como em "Pausada" acima.
 - **2, o limite acabou:** diga quando volta e que dá para retomar depois.
 - **1, erro:** explique o erro (está no fim do log) e o que fazer.
