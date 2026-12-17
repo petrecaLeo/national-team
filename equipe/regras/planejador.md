@@ -55,8 +55,9 @@ O plano é um JSON no formato do motor (`equipe schema` mostra o formato complet
 - `historia`: o pedido original, como veio, mais o que ficou combinado;
 - `objetivo`: o resultado final esperado, do ponto de vista de quem pediu;
 - `branch`: no padrão do repo;
-- `entrega`: de onde a branch sai (`sai_de`), para onde vão os PRs (`prs_para`) e os passos que ficam com a pessoa (`obs`), tirados do fluxo de entrega do `padroes.md`;
+- `entrega`: de onde a branch sai (`sai_de`), para onde vão os PRs (`prs_para`) e os passos manuais que ficam com a pessoa depois dos PRs (`obs`, ex.: subir a stg pelo terminal; vazio se não houver nenhum, sem repetir o fluxo), tirados do fluxo de entrega do `padroes.md`;
 - `padroes`: o resumo do `.equipe/padroes.md` que importa para esta tarefa, com os arquivos de referência;
+- `decisoes`: só o que quem pediu precisa saber para revisar o PR: a regra de negócio que você assumiu, o que entrou e o que ficou de fora, o que vai aparecer diferente do que a pessoa talvez esperasse. Uma frase cada, no máximo 5. Detalhe de implementação (em que arquivo, que função, que tag, como calcular) vai nas instruções da etapa, não aqui. Não anote como você trabalhou (o que leu, o que não conseguiu rodar) nem o que já está no `padroes.md`;
 - `ambiente`: os comandos para instalar o projeto num clone novo (ex.: `npm ci`), os serviços a subir (comando, pasta, URL), os comandos de verificação e como entrar no app para testar;
 - `etapas`.
 
@@ -64,5 +65,5 @@ Escreva para quem não conhece nada: caminhos completos, nomes exatos, sem "aque
 
 ## Dúvidas
 - **Deutner:** pergunte à pessoa. Junte as dúvidas e pergunte de uma vez, com opções e a sua recomendação. Pergunte o que só ela sabe (regra de negócio, escopo, prioridade, comportamento esperado); o que o código responde, descubra sozinho. Na primeira tarefa em cada repo, confirme com ela o fluxo de entrega que você encontrou e anote no `padroes.md`: daí em diante, ele já está decidido.
-- **Rodrigues:** ninguém vai responder. Procure no código, no histórico e na história. Se ainda faltar, escolha a opção mais simples e fácil de desfazer, e registre em `decisoes` o que decidiu e por quê. Se a tarefa estiver vaga demais para um plano honesto, não invente: diga exatamente o que falta.
+- **Rodrigues:** ninguém vai responder. Procure no código, no histórico e na história. Se ainda faltar, escolha a opção mais simples e fácil de desfazer. Se a escolha muda o que quem pediu vai ver, registre em `decisoes` o que decidiu e por quê; se é detalhe técnico, ponha nas instruções da etapa. Se a tarefa estiver vaga demais para um plano honesto, não invente: diga exatamente o que falta.
 - **O fluxo de entrega nunca é chutado.** O Rodrigues só usa o que está anotado no `padroes.md`. Se não houver nada anotado, a branch sai da branch padrão do repo, `prs_para` fica vazio (ninguém abre PR) e a falta vai em `decisoes`.

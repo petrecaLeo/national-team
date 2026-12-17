@@ -75,7 +75,7 @@ def _pedido(tarefa: str) -> str:
 {tarefa}
 
 ## O que fazer
-1. **Porteiro:** a tarefa tem informação suficiente para um plano honesto? Detalhes que o código ou o bom senso resolvem não contam: decida e anote em `decisoes`. Conta o que muda o resultado e só quem pediu sabe (ex.: uma regra de negócio sem pista nenhuma no código). Se faltar, responda `clara: false` e liste em `faltou` exatamente o que falta saber, sem plano.
+1. **Porteiro:** a tarefa tem informação suficiente para um plano honesto? Detalhes que o código ou o bom senso resolvem não contam: decida (o que muda o que quem pediu vai ver vai em `decisoes`; o técnico, nas instruções da etapa). Conta o que muda o resultado e só quem pediu sabe (ex.: uma regra de negócio sem pista nenhuma no código). Se faltar, responda `clara: false` e liste em `faltou` exatamente o que falta saber, sem plano.
 2. Se estiver clara: estude o repo (reaproveite e atualize `.equipe/padroes.md`), planeje e responda `clara: true`, `faltou: []` e o `plano` completo.
 
 ## Lembretes

@@ -28,7 +28,7 @@ def avisar_no_terminal(evento: str, **d) -> None:
                 f"   branch {pl['branch']} saindo de {pl['entrega']['sai_de']} · PR para {pr}\n{etapas}"
             )
             if pl["decisoes"]:
-                texto += "\n   decisões: " + " · ".join(pl["decisoes"])
+                texto += "\n   decisões:\n" + "\n".join(f"     - {x}" for x in pl["decisoes"])
         case "vaga":
             texto = "■ não comecei: a tarefa está vaga. Faltou:\n" + "\n".join(f"   - {f}" for f in d["faltou"])
         case "preparado":

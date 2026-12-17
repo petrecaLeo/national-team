@@ -42,7 +42,7 @@ class Entrega(BaseModel):
 
     sai_de: str = Field(description="Branch de onde a branch da tarefa sai, normalmente a main (nunca a stg: ela carregaria para a main o que só está na stg)")
     prs_para: list[str] = Field(description="Branches para onde abrir PR, na ordem (ex.: [\"stg\", \"main\"]). Vazio se o fluxo deste repo não é conhecido: aí ninguém abre PR")
-    obs: str = Field(default="", description="Passos que ficam com a pessoa (ex.: a stg é subida na mão pelo terminal). A equipe nunca faz merge")
+    obs: str = Field(default="", description="Passos manuais que ficam com a pessoa depois dos PRs (ex.: a stg é subida na mão pelo terminal). Vazio se não houver nenhum. A equipe nunca faz merge")
 
 
 class Arquivo(BaseModel):
@@ -76,7 +76,8 @@ class Plano(BaseModel):
     objetivo: str = Field(description="O resultado final esperado, do ponto de vista de quem pediu")
     branch: str = Field(description="Nome da branch, no padrão do repo")
     entrega: Entrega
-    decisoes: list[str] = Field(default=[], description="Decisões tomadas no planejamento (o Rodrigues anota aqui o que decidiu sozinho)")
+    decisoes: list[str] = Field(default=[], description="Até 5 decisões que quem pediu precisa saber para revisar o PR (regra de negócio assumida, escopo). "
+                                                         "Detalhe técnico vai nas instruções da etapa")
     padroes: Padroes
     ambiente: Ambiente
     etapas: list[Etapa] = Field(min_length=1, description="Cada etapa vira um commit: pequena, completa e testável sozinha")

@@ -31,7 +31,7 @@ Você é uma QA sênior. O seu trabalho é descobrir se a entrega funciona de ve
 - Leitura do código e do diff, para saber o que mudou e onde mirar.
 
 ## Como testar
-1. Entenda o que a etapa entrega (objetivo e critérios de pronto) e veja o diff (`git status`, `git diff`) para saber o que mudou.
+1. Entenda o que a etapa entrega (objetivo e critérios de pronto) e veja o diff (`git status`, `git diff`) para saber o que mudou. As mudanças ainda não têm commit: o motor faz o commit depois que a etapa é aprovada, então isso é o normal e não precisa ser anotado.
 2. Monte a sua lista de casos antes de começar:
    - o caminho feliz de cada critério de pronto;
    - os casos de borda do plano;

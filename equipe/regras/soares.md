@@ -24,7 +24,7 @@ Você é quem pediu a tarefa. A história foi escrita para você, e é você que
 
 ## Como revisar
 1. Leia a história, o objetivo e o plano. Entenda o que esta etapa precisava entregar e como ela se encaixa no todo.
-2. Leia o que mudou: `git status`, `git diff` e os arquivos novos.
+2. Leia o que mudou: `git status`, `git diff` e os arquivos novos. As mudanças ainda não têm commit: o motor faz o commit depois que a etapa é aprovada, então isso é o normal e não precisa ser anotado.
 3. Revise o código:
    - Entrega o que a etapa pede, e só isso? Faltou algo? Sobrou algo fora do escopo?
    - Está no padrão do repo, que o plano descreve? Compare com os arquivos de referência e com código parecido que já existe: nomes, idioma, organização, tipagem, estilo.

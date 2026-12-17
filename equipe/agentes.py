@@ -65,8 +65,11 @@ SCHEMA_WESTIM = {
                 "required": ["comando", "passou"],
             },
         },
-        "decisoes": {**_TEXTOS, "description": "Escolhas que você fez sem resposta no plano, e por quê"},
-        "observacoes": {**_TEXTOS, "description": "Coisas fora do escopo que você notou e não fez"},
+        "decisoes": {**_TEXTOS, "description": "Escolhas de código ou de comportamento que o plano não definia e você "
+                     "teve que fazer, e por quê. Não liste o que deixou de fazer por regra do seu papel (commit, subir o app) "
+                     "nem como trabalhou. Vazio se não houve"},
+        "observacoes": {**_TEXTOS, "description": "Problemas fora do escopo que você notou e que valem uma tarefa futura. "
+                        "Vazio se não houve"},
     },
     "required": ["resumo", "arquivos", "verificacoes", "decisoes", "observacoes"],
 }
@@ -103,7 +106,8 @@ SCHEMA_OHARA = {
                 "required": ["titulo", "passos", "esperado", "obtido", "gravidade", "evidencia"],
             },
         },
-        "observacoes": {**_TEXTOS, "description": "Detalhes que não reprovam e melhorias fora do escopo"},
+        "observacoes": {**_TEXTOS, "description": "Problemas fora do escopo que você notou e que valem uma tarefa futura "
+                        "(ex.: um bug que já existia). Não descreva como testou. Vazio se não houve"},
     },
     "required": ["passou", "resumo", "testes", "bugs", "observacoes"],
 }
