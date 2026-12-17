@@ -6,6 +6,7 @@ como gerar e onde fica. Os segredos são digitados escondidos no terminal da pes
 Rodar de novo serve para trocar um segredo: Enter mantém o que já está guardado.
 """
 
+import json
 import os
 import platform
 import re
@@ -13,6 +14,7 @@ import select
 import shutil
 import subprocess
 import sys
+import tempfile
 import termios
 from pathlib import Path
 
@@ -174,23 +176,60 @@ def _acesso_claude(atuais: dict) -> dict:
     elif chave:
         tipo = "o token da sua assinatura" if chave == "CLAUDE_CODE_OAUTH_TOKEN" else "uma chave de API"
         if _escolha(f"   Já tem {tipo} guardado. Manter?", ["s", "n"], "s") == "s":
-            return {k: atuais[k] for k in (chave, "EQUIPE_USAR_API_KEY") if k in atuais}
+            guardado = {k: atuais[k] for k in (chave, "EQUIPE_USAR_API_KEY") if k in atuais}
+            if _claude_aceita(guardado) is not False:
+                return guardado
+            print("   Vamos guardar outro.\n")
 
     print("   [1] Token da sua assinatura (recomendado para uso pessoal)")
     print("       Gasta o limite da sua assinatura, junto com o seu uso do dia.")
     print("       Como gerar: abra outro terminal e rode `claude setup-token`. Ele abre o navegador,")
     print("       você entra com a conta que vai pagar o uso, confirma, e ele mostra um token que")
-    print("       começa com sk-ant-oat. Copie o token inteiro (às vezes ele aparece quebrado em duas")
-    print("       linhas: pode copiar as duas juntas) e cole aqui.")
+    print("       começa com sk-ant-oat. O token costuma aparecer quebrado em 2 ou 3 linhas: selecione")
+    print("       todas, do sk-ant-oat até o fim, e cole aqui de uma vez.")
     print("       O token é pessoal: não compartilhe. Trate como uma senha.\n")
     print("   [2] Chave de API (para um robô do time)")
     print("       Paga por uso, na conta da empresa. Dá para pôr um teto de gasto no painel.")
     print("       Como gerar: https://console.anthropic.com > API Keys. Começa com sk-ant-api.\n")
-    if _escolha("   Qual você vai usar?", ["1", "2"], "1") == "1":
-        return {"CLAUDE_CODE_OAUTH_TOKEN": _segredo("   Cole o token", r"^sk-ant-oat", MINIMO["CLAUDE_CODE_OAUTH_TOKEN"])}
-    # sem EQUIPE_USAR_API_KEY, o motor tira a chave do ambiente para não cobrar sem querer
-    return {"ANTHROPIC_API_KEY": _segredo("   Cole a chave", r"^sk-ant-api", MINIMO["ANTHROPIC_API_KEY"]),
-            "EQUIPE_USAR_API_KEY": "1"}
+    usar_token = _escolha("   Qual você vai usar?", ["1", "2"], "1") == "1"
+    while True:
+        if usar_token:
+            novo = {"CLAUDE_CODE_OAUTH_TOKEN": _segredo("   Cole o token", r"^sk-ant-oat", MINIMO["CLAUDE_CODE_OAUTH_TOKEN"])}
+        else:  # sem EQUIPE_USAR_API_KEY, o motor tira a chave do ambiente para não cobrar sem querer
+            novo = {"ANTHROPIC_API_KEY": _segredo("   Cole a chave", r"^sk-ant-api", MINIMO["ANTHROPIC_API_KEY"]),
+                    "EQUIPE_USAR_API_KEY": "1"}
+        if _claude_aceita(novo) is not False:
+            return novo
+
+
+def _claude_aceita(acesso: dict) -> bool | None:
+    """Testa o acesso com uma chamada mínima ao Haiku (custo desprezível). None = não deu para testar."""
+    if not shutil.which("claude"):
+        print("   (sem o Claude Code nesta máquina não dá para testar agora; a caixa testa quando rodar)")
+        return None
+    print("   Testando com uma chamada mínima ao Claude (custo desprezível)...", flush=True)
+    # num HOME vazio e sem as variáveis do Claude desta máquina: testa só o que vai para a caixa
+    limpo = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC_", "CLAUDE"))}
+    with tempfile.TemporaryDirectory() as casa:
+        try:
+            r = subprocess.run(["claude", "-p", "--model", "claude-haiku-5-5", "--effort", "low", "--output-format", "json"],
+                               input="Responda só: ok", capture_output=True, text=True, timeout=120, cwd=casa,
+                               env={**limpo, **acesso, "HOME": casa},
+                               start_new_session=True)  # sem o terminal: senão o claude tenta usá-lo e fica esperando
+            resposta = json.loads(r.stdout)
+        except (subprocess.TimeoutExpired, json.JSONDecodeError):
+            print("   (o teste não respondeu; sigo sem testar, e a caixa testa quando rodar)")
+            return None
+    texto = str(resposta.get("result", ""))
+    if not resposta.get("is_error"):
+        print("   ✓ Funcionou.")
+        return True
+    if not re.search(r"401|authenticat|invalid", texto, re.IGNORECASE):
+        print(f"   (o Claude respondeu com um erro que não é do token: {texto[:120]}. Guardo assim mesmo.)")
+        return None
+    print("   ✗ O Claude recusou. Quase sempre é o token colado pela metade: ele aparece quebrado em")
+    print("     2 ou 3 linhas, e é preciso selecionar todas, do sk-ant-oat até o fim. Cole de novo.")
+    return False
 
 
 def _token_github(atual: str) -> str:
