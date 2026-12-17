@@ -44,12 +44,6 @@ PARA_O_DEUTNER = [
      lambda: bool(shutil.which("gh"))),
 ]
 
-SEGURANCA = f"""   Onde ficam: em {caixa.SEGREDOS}, com permissão só para o seu usuário.
-   Não ficam em nenhum repo, não entram na imagem Docker e não passam pela conversa com o Claude:
-   você digita escondido, aqui no terminal. A caixa só recebe os segredos na hora em que roda.
-   Valem para todos os repos. Para ver quais existem (sem mostrar os valores): equipe configurar --checar
-   Para trocar um: rode `equipe configurar` de novo (Enter mantém o que já está guardado).
-   Para apagar tudo: rm {caixa.SEGREDOS}"""
 
 # Para onde abrir PR nos repos sem fluxo anotado ("principal" = a branch padrão do repo; vazio = só o push).
 OPCOES_PR = {"1": ["principal"], "2": ["stg"], "3": ["principal", "stg"], "4": []}
@@ -75,18 +69,25 @@ def checar() -> int:
         tudo_ok &= _item("Docker rodando, com acesso do seu usuário", docker_ok, "sem isso a caixa não sobe",
                          "inicie o Docker; no Linux, para usar sem sudo: sudo usermod -aG docker $USER (e entre de novo na sessão)")
 
-    guardados = _guardados()
-    if guardados:
-        print(f"  ✓ segredos guardados ({', '.join(guardados)})")
-        for chave, minimo in MINIMO.items():
-            if chave in guardados and len(guardados[chave]) < minimo:
-                tudo_ok = _item(f"{chave} completo", False, "ele foi colado só pela metade e não funciona",
-                                "equipe configurar   (Enter mantém os outros segredos; só esse é pedido de novo)") and tudo_ok
-    else:
+    if not caixa.SEGREDOS.exists():
         tudo_ok = False
         _item("segredos da caixa", False,
               "a caixa não tem o seu login: precisa de um token do Claude, um do GitHub e do nome que assina os commits",
               "equipe configurar   (no seu terminal: ele explica cada um, pede com a digitação escondida e guarda)")
+    for nome, arquivo in caixa.perfis().items():
+        guardados, donos = caixa.ler_env(arquivo), caixa.donos(arquivo)
+        if nome == "padrão":
+            cobre = "vale para os repos que nenhum outro perfil cobre"
+        else:
+            cobre = f"repos de {', '.join(donos)}" if donos else f"só com --perfil {nome} (não cobre nenhum dono de repo)"
+        print(f"  ✓ perfil {nome}: {cobre} · {_conteudo(guardados)}")
+        comando = "equipe configurar" + ("" if nome == "padrão" else f" --perfil {nome}")
+        for chave, minimo in MINIMO.items():
+            if chave in guardados and len(guardados[chave]) < minimo:
+                tudo_ok = _item(f"{chave} do perfil {nome} completo", False, "ele foi colado só pela metade e não funciona",
+                                f"{comando}   (Enter mantém os outros segredos; só esse é pedido de novo)") and tudo_ok
+    if caixa.SEGREDOS.exists() and len(caixa.perfis()) == 1:
+        print("    (usa outra conta em alguns repos, como a do trabalho? crie um perfil: equipe configurar --perfil trabalho)")
 
     escolhido = caixa.PREFERENCIAS.exists() and "prs_padrao" in json.loads(caixa.PREFERENCIAS.read_text())
     print(f"  {'✓' if escolhido else '·'} PRs nos repos sem fluxo anotado: {_descrever(caixa.prs_padrao())}"
@@ -101,16 +102,31 @@ def checar() -> int:
     return 0 if tudo_ok else 1
 
 
-def configurar() -> int:
+def configurar(perfil: str | None = None) -> int:
+    """Sem perfil: o perfil padrão (vale para todos os repos), a preferência de PR, a imagem e o atalho.
+    Com perfil: só as contas de outro perfil (ex.: trabalho) e os donos de repo que ele cobre."""
     if not os.isatty(0):
         print("Rode `equipe configurar` direto no seu terminal: ele pede os segredos com a digitação escondida.")
         return 1
+    if perfil in ("padrão", "padrao"):
+        perfil = None
+    if perfil and not re.fullmatch(r"[a-z0-9_-]+", perfil):
+        print("O nome do perfil usa só letras minúsculas, números, - e _ (ex.: trabalho).")
+        return 1
+    arquivo = caixa.PERFIS / f"{perfil}.env" if perfil else caixa.SEGREDOS
 
     print("Configuração da caixa Docker da national-team.\n")
     print("A caixa é um computador descartável onde o Rodrigues e a equipe trabalham, num clone do repo.")
-    print("Como ela não tem o seu login, precisa de três coisas guardadas nesta máquina:\n")
-    print(SEGURANCA + "\n")
-    atuais = _guardados()
+    if perfil:
+        print(f"Este é o perfil {perfil}: as contas que a caixa usa em alguns repos (ex.: os do trabalho).")
+        print("Você escolhe de quais donos de repo ele cuida; nos outros repos, a caixa usa o perfil padrão")
+        print("(o do `equipe configurar`, sem --perfil). A troca é sozinha, pelo dono do repo.\n")
+    else:
+        print("Este é o perfil padrão: vale para todos os repos. Se você usa outra conta em alguns repos")
+        print("(ex.: os do trabalho), depois crie um perfil para ela: equipe configurar --perfil trabalho\n")
+    print("Como a caixa não tem o seu login, ela precisa de três coisas guardadas nesta máquina:\n")
+    print(_seguranca(arquivo) + "\n")
+    atuais = caixa.ler_env(arquivo)
     if atuais:
         print("Você já tem segredos guardados: em cada item, dá para manter o que está lá.\n")
     segredos = {}
@@ -130,10 +146,26 @@ def configurar() -> int:
     for papel in ("AUTHOR", "COMMITTER"):
         segredos[f"GIT_{papel}_NAME"], segredos[f"GIT_{papel}_EMAIL"] = nome, email
 
-    caixa.SEGREDOS.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    caixa.SEGREDOS.write_text("".join(f"{k}={v}\n" for k, v in segredos.items()))
-    caixa.SEGREDOS.chmod(0o600)
-    print(f"\n✓ Guardado em {caixa.SEGREDOS} (só o seu usuário lê).")
+    if perfil:
+        print("\n" + "─" * 70)
+        print("4. De quais repos este perfil cuida.\n")
+        print("   A caixa olha o dono do repo no GitHub (o usuário ou a organização: github.com/<dono>/repo)")
+        print("   e usa este perfil quando o dono está nesta lista.\n")
+        sugestao = atuais.get("EQUIPE_DONOS") or ",".join(_contas_do_token(segredos["GITHUB_TOKEN"]))
+        if sugestao and not atuais.get("EQUIPE_DONOS"):
+            print(f"   O token do GitHub deste perfil tem acesso a: {sugestao}")
+        donos = _pergunta("   Donos, separados por vírgula", sugestao)
+        segredos["EQUIPE_DONOS"] = ",".join(d.strip() for d in donos.split(",") if d.strip())
+
+    arquivo.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    arquivo.write_text("".join(f"{k}={v}\n" for k, v in segredos.items()))
+    arquivo.chmod(0o600)
+    print(f"\n✓ Guardado em {arquivo} (só o seu usuário lê).")
+    if perfil:
+        cobre = segredos["EQUIPE_DONOS"] or f"nenhum: só quando você pedir, com --perfil {perfil}"
+        print(f"\nPronto! A caixa usa o perfil {perfil} nos repos de: {cobre}.")
+        print("Para conferir: equipe configurar --checar")
+        return 0
 
     print("\n" + "─" * 70)
     print("4. Para onde a equipe abre os PRs no fim de cada tarefa.\n")
@@ -175,6 +207,36 @@ def configurar() -> int:
     print("\nPronto! Para conferir: equipe configurar --checar")
     print("Para usar: /rodrigues <tarefa> no Claude Code, ou peça ao /deutner para rodar na caixa.")
     return 0
+
+
+def _seguranca(arquivo: Path) -> str:
+    return f"""   Onde ficam: em {arquivo}, com permissão só para o seu usuário.
+   Não ficam em nenhum repo, não entram na imagem Docker e não passam pela conversa com o Claude:
+   você digita escondido, aqui no terminal. A caixa só recebe os segredos na hora em que roda.
+   Para ver quais existem (sem mostrar os valores): equipe configurar --checar
+   Para trocar um: rode o mesmo comando de novo (Enter mantém o que já está guardado).
+   Para apagar: rm {arquivo}"""
+
+
+def _conteudo(guardados: dict) -> str:
+    """O que um perfil tem, sem mostrar valor nenhum (o autor dos commits ajuda a saber de quem é)."""
+    partes = [nome for chave, nome in (("CLAUDE_CODE_OAUTH_TOKEN", "token do Claude"), ("ANTHROPIC_API_KEY", "chave de API do Claude"),
+                                       ("GITHUB_TOKEN", "token do GitHub")) if chave in guardados]
+    if "GIT_AUTHOR_NAME" in guardados:
+        partes.append(f"commits como {guardados['GIT_AUTHOR_NAME']}")
+    return ", ".join(partes)
+
+
+def _contas_do_token(token: str) -> list[str]:
+    """A conta e as organizações que um token do GitHub enxerga: a sugestão de donos para um perfil."""
+    if not shutil.which("gh"):
+        return []
+    env = {**os.environ, "GH_TOKEN": token}
+    contas = []
+    for rota, filtro in (("user", ".login"), ("user/orgs", ".[].login")):
+        r = subprocess.run(["gh", "api", rota, "--jq", filtro], capture_output=True, text=True, env=env)
+        contas += r.stdout.split() if r.returncode == 0 else []
+    return contas
 
 
 def _descrever(prs: list[str]) -> str:
@@ -287,12 +349,6 @@ def _conta_github(token: str) -> str:
     r = subprocess.run(["gh", "api", "user", "--jq", ".login"], capture_output=True, text=True,
                        env={**os.environ, "GH_TOKEN": token})
     return r.stdout.strip() if r.returncode == 0 else ""
-
-
-def _guardados() -> dict:
-    if not caixa.SEGREDOS.exists():
-        return {}
-    return dict(linha.split("=", 1) for linha in caixa.SEGREDOS.read_text().splitlines() if "=" in linha)
 
 
 def _item(nome: str, ok: bool, para_que: str, instalar: str) -> bool:

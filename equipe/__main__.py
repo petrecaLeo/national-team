@@ -8,7 +8,7 @@
     equipe responder <id> tentar|pular|parar                         responde a uma pausa
     equipe status [<id>]                                             como está (padrão: a última)
     equipe validar <plano.json> | equipe schema
-    equipe configurar [--checar]                                     primeira vez: segredos e imagem da caixa
+    equipe configurar [--checar] [--perfil nome]                     primeira vez: segredos e imagem da caixa
 
 Os comandos de execução aceitam --repo PASTA (padrão: a pasta atual). O estado fica em <repo>/.equipe/equipe.db,
 e o log de cada execução em <repo>/.equipe/execucoes/<id>/log.txt.
@@ -246,6 +246,7 @@ def main() -> int:
     p_caixa.add_argument("--plano", help="um plano pronto (ex.: o que o Deutner escreveu)")
     p_caixa.add_argument("--falso", action="store_true", help="agentes de mentira (para testar a caixa)")
     p_caixa.add_argument("--pronta", action="store_true", help="só confere se a caixa está configurada")
+    p_caixa.add_argument("--perfil", help="usa os segredos deste perfil (padrão: o que cobre o dono do repo)")
 
     p_dentro = sub.add_parser("dentro-da-caixa", help=argparse.SUPPRESS)
     p_dentro.add_argument("--fonte", required=True)
@@ -260,7 +261,9 @@ def main() -> int:
     sub.add_parser("status", parents=[comum], help="como está uma execução (padrão: a última)").add_argument("id", nargs="?")
     sub.add_parser("validar", help="confere se um plano está no formato certo").add_argument("plano")
     sub.add_parser("schema", help="mostra o formato do plano (JSON Schema)")
-    sub.add_parser("configurar", help="primeira vez: segredos e imagem da caixa").add_argument("--checar", action="store_true")
+    p_cfg = sub.add_parser("configurar", help="primeira vez: segredos e imagem da caixa")
+    p_cfg.add_argument("--checar", action="store_true", help="só mostra o que está pronto e o que falta")
+    p_cfg.add_argument("--perfil", help="outro perfil de contas (ex.: trabalho), para os repos de outros donos")
 
     args = p.parse_args()
 
@@ -277,7 +280,7 @@ def main() -> int:
         print(f"plano ok: {plano['tarefa']} · {len(plano['etapas'])} etapas · branch {plano['branch']} saindo de {e['sai_de']} · PR para {e['prs_para'] or 'ninguém'}")
         return 0
     if args.comando == "configurar":
-        return configurar.checar() if args.checar else configurar.configurar()
+        return configurar.checar() if args.checar else configurar.configurar(args.perfil)
     if args.comando == "caixa":
         if args.pronta:
             faltando = caixa.problemas()
@@ -289,7 +292,7 @@ def main() -> int:
             print("uso: equipe caixa <repo> --arquivo tarefa.md | --plano plano.json")
             return 1
         return caixa.abrir(args.alvo, Path(args.arquivo).resolve() if args.arquivo else None,
-                           Path(args.plano).resolve() if args.plano else None, args.falso)
+                           Path(args.plano).resolve() if args.plano else None, args.falso, args.perfil)
 
     # Se o Claude Code (ou você) mandar parar, sai direito: o app é derrubado e o estado fica salvo.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))

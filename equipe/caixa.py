@@ -14,7 +14,9 @@ fluxo de entrega que o Deutner anotou com você.
 Se o limite acabar, a pasta fica, e `equipe caixa retomar <id>` continua de onde parou.
 Quando termina, o clone é apagado e só o registro fica (registro/.equipe), para consulta.
 
-Os segredos vêm de ~/.equipe/segredos.env (veja `equipe configurar`). Eles nunca vão para a imagem.
+Os segredos vêm de ~/.equipe/segredos.env, o perfil padrão (veja `equipe configurar`). Quem usa outra conta em
+alguns repos (ex.: a do trabalho) cria um perfil em ~/.equipe/perfis/<nome>.env, com os donos de repo que ele
+cobre (EQUIPE_DONOS), e a caixa escolhe sozinha pelo dono do repo. Os segredos nunca vão para a imagem.
 """
 
 import json
@@ -28,8 +30,10 @@ RAIZ = Path(__file__).resolve().parent.parent
 VERSAO = json.loads((RAIZ / ".claude-plugin" / "plugin.json").read_text())["version"]
 IMAGEM = f"national-team:{VERSAO}"
 PASTA = Path(os.environ.get("EQUIPE_PASTA", Path.home() / ".equipe"))
-# Outro arquivo de segredos (ex.: um perfil pessoal e outro do serviço): EQUIPE_SEGREDOS=/caminho/arquivo.env
+# O perfil padrão. EQUIPE_SEGREDOS=/caminho/arquivo.env força outro arquivo.
 SEGREDOS = Path(os.environ.get("EQUIPE_SEGREDOS", PASTA / "segredos.env"))
+# Os outros perfis (ex.: perfis/trabalho.env), cada um com os donos de repo que cobre em EQUIPE_DONOS.
+PERFIS = PASTA / "perfis"
 CAIXAS = PASTA / "caixas"
 REPOS = PASTA / "repos"
 # Escolhas da pessoa que não são segredo (ex.: para onde abrir PR nos repos sem fluxo anotado).
@@ -45,14 +49,49 @@ def problemas() -> list[str]:
         faltando.append("o Docker não está rodando (ou o seu usuário não tem acesso a ele)")
     if not SEGREDOS.exists():
         faltando.append(f"faltam os segredos ({SEGREDOS}): rode `equipe configurar`")
-    else:
-        from .configurar import MINIMO, _guardados
-        cortados = [k for k, v in _guardados().items() if len(v) < MINIMO.get(k, 0)]
+    from .configurar import MINIMO
+    for nome, arquivo in perfis().items():
+        cortados = [k for k, v in ler_env(arquivo).items() if len(v) < MINIMO.get(k, 0)]
         if cortados:
-            faltando.append(f"{', '.join(cortados)} foi colado pela metade: rode `equipe configurar` (Enter mantém os outros)")
+            comando = "equipe configurar" + ("" if nome == "padrão" else f" --perfil {nome}")
+            faltando.append(f"{', '.join(cortados)} do perfil {nome} foi colado pela metade: rode `{comando}` (Enter mantém os outros)")
     if subprocess.run(["docker", "image", "inspect", IMAGEM], capture_output=True).returncode != 0:
         faltando.append(f"falta a imagem {IMAGEM}: rode `equipe configurar` (ele monta a imagem)")
     return faltando
+
+
+def ler_env(arquivo: Path) -> dict:
+    if not arquivo.exists():
+        return {}
+    return dict(linha.split("=", 1) for linha in arquivo.read_text().splitlines() if "=" in linha)
+
+
+def perfis() -> dict[str, Path]:
+    """Os arquivos de segredos: o padrão (se existir) e os de ~/.equipe/perfis/."""
+    todos = {"padrão": SEGREDOS} if SEGREDOS.exists() else {}
+    todos.update({a.stem: a for a in sorted(PERFIS.glob("*.env"))})
+    return todos
+
+
+def donos(arquivo: Path) -> list[str]:
+    """Os donos de repo (usuário ou organização do GitHub) que um perfil cobre."""
+    return [d.strip().lower() for d in ler_env(arquivo).get("EQUIPE_DONOS", "").split(",") if d.strip()]
+
+
+def escolher_perfil(fonte: str, pedido: str | None = None) -> tuple[str, Path]:
+    """Que segredos a caixa usa: o perfil pedido, o que cobre o dono do repo, ou o padrão."""
+    if pedido:
+        arquivo = SEGREDOS if pedido in ("padrão", "padrao") else PERFIS / f"{pedido}.env"
+        if not arquivo.exists():
+            raise FileNotFoundError(f"o perfil {pedido} não existe: crie com `equipe configurar --perfil {pedido}`")
+        return pedido, arquivo
+    if "EQUIPE_SEGREDOS" in os.environ:
+        return "o de EQUIPE_SEGREDOS", SEGREDOS
+    dono = _dono(fonte)
+    for nome, arquivo in perfis().items():
+        if dono and dono in donos(arquivo):
+            return nome, arquivo
+    return "padrão", SEGREDOS
 
 
 def prs_padrao() -> list[str]:
@@ -71,14 +110,20 @@ def construir_imagem() -> int:
     return subprocess.call(["docker", "build", "-t", IMAGEM, "-f", str(RAIZ / "docker" / "Dockerfile"), str(RAIZ)])
 
 
-def abrir(origem: str, tarefa: Path | None = None, plano: Path | None = None, falso: bool = False) -> int:
+def abrir(origem: str, tarefa: Path | None = None, plano: Path | None = None, falso: bool = False,
+          perfil: str | None = None) -> int:
     """Abre uma caixa nova para uma tarefa (o Rodrigues planeja) ou para um plano pronto."""
     caixa_id = datetime.now().strftime("%Y%m%d-%H%M%S")
     pasta = CAIXAS / caixa_id
     if "://" not in origem and not origem.startswith("git@"):
         origem = str(Path(origem).resolve())  # caminho local: guarda o absoluto
-    (pasta / "home").mkdir(parents=True)
     fonte, montagens = _fonte(origem)
+    try:
+        nome_perfil, segredos = escolher_perfil(fonte, perfil)
+    except FileNotFoundError as erro:
+        print(erro)
+        return 1
+    (pasta / "home").mkdir(parents=True)
 
     if plano:
         shutil.copy(plano, pasta / "plano.json")
@@ -89,11 +134,12 @@ def abrir(origem: str, tarefa: Path | None = None, plano: Path | None = None, fa
     estudo = _estudo(origem, fonte)
     if estudo:
         shutil.copy(estudo, pasta / "padroes.md")
-    (pasta / "caixa.json").write_text(json.dumps({"origem": origem, "fonte": fonte, "imagem": IMAGEM}, indent=2))
+    (pasta / "caixa.json").write_text(json.dumps({"origem": origem, "fonte": fonte, "imagem": IMAGEM,
+                                                  "perfil": nome_perfil, "segredos": str(segredos)}, indent=2))
 
-    print(f"caixa {caixa_id}: {pasta}", flush=True)
+    print(f"caixa {caixa_id}: {pasta} · perfil {nome_perfil}", flush=True)
     comando = ["equipe", "dentro-da-caixa", "--fonte", fonte, *pedido, *(["--falso"] if falso else [])]
-    codigo = _rodar(caixa_id, comando, montagens)
+    codigo = _rodar(caixa_id, comando, montagens, segredos)
     _guardar_registro(pasta, codigo)
     return codigo
 
@@ -103,18 +149,19 @@ def retomar(caixa_id: str) -> int:
     if not (pasta / "repo").exists():
         print(f"não há o que retomar na caixa {caixa_id} (ela já terminou ou não existe)")
         return 1
-    fonte = json.loads((pasta / "caixa.json").read_text())["fonte"]
-    montagens = _fonte(json.loads((pasta / "caixa.json").read_text())["origem"])[1]
-    codigo = _rodar(caixa_id, ["equipe", "retomar", "--repo", "/caixa/repo"], montagens if fonte == "/origem" else [])
+    dados = json.loads((pasta / "caixa.json").read_text())
+    montagens = _fonte(dados["origem"])[1] if dados["fonte"] == "/origem" else []
+    segredos = Path(dados.get("segredos", SEGREDOS))  # o mesmo perfil da ida
+    codigo = _rodar(caixa_id, ["equipe", "retomar", "--repo", "/caixa/repo"], montagens, segredos)
     _guardar_registro(pasta, codigo)
     return codigo
 
 
-def _rodar(caixa_id: str, comando: list[str], montagens: list[str]) -> int:
+def _rodar(caixa_id: str, comando: list[str], montagens: list[str], segredos: Path = SEGREDOS) -> int:
     docker = [
         "docker", "run", "--rm", "--name", f"national-team-{caixa_id}",
         "--user", f"{os.getuid()}:{os.getgid()}",  # os arquivos da caixa ficam com o seu usuário, não com o root
-        "--env-file", str(SEGREDOS),
+        "--env-file", str(segredos),
         "-e", "HOME=/caixa/home",
         "-e", f"TZ={_fuso()}",  # o relógio da caixa no seu fuso (sem isso, é UTC)
         "-e", f"EQUIPE_PRS_PADRAO={','.join(prs_padrao())}",  # o padrão de PR que você escolheu
@@ -153,6 +200,12 @@ def _estudo(origem: str, fonte: str) -> Path | None:
         return None  # sem remoto, o estudo só pode vir da própria pasta (acima)
     guardado = REPOS / _nome_do_repo(fonte, None) / "padroes.md"
     return guardado if guardado.exists() else None
+
+
+def _dono(fonte: str) -> str:
+    """https://github.com/dono/repo.git → dono (vazio para um repo local sem remoto)."""
+    partes = fonte.split("://", 1)[-1].split("/")
+    return partes[1].lower() if len(partes) > 2 else ""
 
 
 def _nome_do_repo(fonte: str, pasta: Path | None) -> str:

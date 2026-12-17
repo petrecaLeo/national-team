@@ -39,7 +39,7 @@ O que precisa estar na máquina:
 
   Configura uma vez e vale para todos os repos. Para trocar um segredo, rode `equipe configurar` de novo: Enter mantém o que já está guardado.
 
-  Quem usa contas diferentes (uma pessoal e outra do trabalho) pode ter um arquivo de segredos para cada uma e escolher na hora: `EQUIPE_SEGREDOS=~/.equipe/trabalho.env equipe caixa ...`.
+  Quem usa outra conta em alguns repos (por exemplo, os do trabalho) cria um perfil para ela: `equipe configurar --perfil trabalho`. Ele pede as contas desse perfil e de quais donos de repo no GitHub ele cuida (o usuário ou a organização, como em `github.com/<dono>/repo`), e já sugere os que o token do GitHub enxerga. A caixa troca sozinha, pelo dono do repo: nos repos desses donos usa o perfil, e nos outros usa o padrão. Para forçar um perfil: `equipe caixa <repo> --perfil trabalho`. O `equipe configurar --checar` mostra os perfis e de quais repos cada um cuida.
 
 ## Usar
 
