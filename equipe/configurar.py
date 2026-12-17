@@ -224,8 +224,8 @@ def _claude_aceita(acesso: dict) -> bool | None:
     if not resposta.get("is_error"):
         print("   ✓ Funcionou.")
         return True
-    if not re.search(r"401|authenticat|invalid", texto, re.IGNORECASE):
-        print(f"   (o Claude respondeu com um erro que não é do token: {texto[:120]}. Guardo assim mesmo.)")
+    if re.search(r"limit|429|529|overloaded", texto, re.IGNORECASE):  # o token entrou, mas o limite acabou
+        print(f"   (o token entrou, mas o Claude respondeu: {texto[:120]}. Guardo assim mesmo.)")
         return None
     print("   ✗ O Claude recusou. Quase sempre é o token colado pela metade: ele aparece quebrado em")
     print("     2 ou 3 linhas, e é preciso selecionar todas, do sk-ant-oat até o fim. Cole de novo.")
@@ -288,7 +288,7 @@ def _segredo(texto: str, formato: str, minimo: int) -> str:
 
 
 def _ler_escondido(texto: str) -> str:
-    """Como o getpass, mas junta as linhas de um token colado quebrado em duas.
+    """Como o getpass, mas junta as linhas de um token colado quebrado em várias.
 
     O getpass lê só a primeira linha e descarta o resto: o token ficava pela metade.
     """
@@ -304,7 +304,8 @@ def _ler_escondido(texto: str) -> str:
     finally:
         termios.tcsetattr(0, termios.TCSANOW, antes)
         print()
-    return "".join(linha.strip() for linha in linhas)
+    # token não tem espaço: alguns terminais colam as quebras de linha como espaços
+    return re.sub(r"\s+", "", "".join(linhas))
 
 
 def _pergunta(texto: str, padrao: str) -> str:
