@@ -1,0 +1,90 @@
+{
+  "tarefa": "Filtro por data na lista de pedidos",
+  "historia": "Como atendente, quero filtrar a lista de pedidos por um período de datas, para achar rápido os pedidos de um cliente que liga dizendo 'comprei semana passada'.",
+  "objetivo": "Na tela de pedidos, a atendente escolhe uma data inicial e uma final e vê só os pedidos desse período. O filtro sobrevive ao F5 e pode ser compartilhado por link.",
+  "branch": "feat/filtro-data-pedidos",
+  "decisoes": [],
+  "padroes": {
+    "stack": "Node 20 + Express 4 no back (pasta api/); React 18 + Vite 5 + Tailwind 3.4 + tailwind-variants 0.2 no front (pasta web/). Datas com date-fns 3.",
+    "organizacao": "api/src/rotas/<recurso>.js define as rotas; api/src/servicos/ tem a regra de negócio. web/src/paginas/ tem uma pasta por página; web/src/componentes/ tem os componentes compartilhados; web/src/utils/ tem formatadores.",
+    "codigo": "Componentes em function com export default. Variantes de estilo com tv() de tailwind-variants, nunca className condicional na mão. Datas sempre por web/src/utils/datas.js (formatarData, paraISO). Erros da API em { erro: 'mensagem' } com status 4xx.",
+    "nomes": "Português em tudo: arquivos, funções, variáveis e rotas (ex.: listarPedidos, CampoData.jsx, /pedidos).",
+    "testes": "O back testa serviços com Vitest em api/src/servicos/*.test.js. O front não tem testes de componente: não criar.",
+    "commits": "Conventional commits em português, minúsculo: 'feat: filtro por status na lista de pedidos'. Branches feat/<assunto> e fix/<assunto>.",
+    "referencias": ["api/src/rotas/clientes.js", "web/src/paginas/Clientes/Clientes.jsx", "web/src/componentes/CampoTexto.jsx"]
+  },
+  "ambiente": {
+    "servicos": [
+      {"nome": "api", "comando": "npm run dev", "pasta": "api", "url": "http://localhost:3001/saude"},
+      {"nome": "web", "comando": "npm run dev", "pasta": "web", "url": "http://localhost:5173"}
+    ],
+    "verificacao": ["npm run lint --prefix web", "npm test --prefix api"],
+    "acesso": "usuária de teste atendente@teste.com, senha teste123"
+  },
+  "etapas": [
+    {
+      "id": 1,
+      "titulo": "GET /pedidos aceita ?de= e ?ate=",
+      "objetivo": "A API passa a filtrar por período. É a base: a tela da etapa 2 usa esse filtro.",
+      "arquivos": [
+        {"caminho": "api/src/rotas/pedidos.js", "o_que": "ler de e ate da query, validar e repassar ao serviço"},
+        {"caminho": "api/src/servicos/pedidos.js", "o_que": "filtrar por data do pedido entre de e ate (inclusive)"},
+        {"caminho": "api/src/servicos/pedidos.test.js", "o_que": "casos do filtro, no formato dos testes que já existem"}
+      ],
+      "instrucoes": {
+        "westim": "Siga o filtro por nome de api/src/rotas/clientes.js. Valide as datas com isValid do date-fns.",
+        "ohara": "Teste com curl: sem filtro, só de, só ate, os dois, de depois de ate e data inválida.",
+        "soares": "Veja se a validação ficou num lugar só e se a query não monta SQL com string."
+      },
+      "pronto_quando": [
+        "GET /pedidos?de=2026-01-01&ate=2026-01-31 traz só pedidos de janeiro",
+        "data inválida responde 400 com { erro } claro",
+        "sem filtro, a resposta é igual à de antes"
+      ],
+      "casos_de_borda": ["de depois de ate", "só uma das datas", "data no formato errado", "período sem pedidos"],
+      "atencao": ["a coluna data_pedido tem índice? sem ele, o filtro fica lento com muitos pedidos"],
+      "commit": "feat: filtro por período na api de pedidos"
+    },
+    {
+      "id": 2,
+      "titulo": "Campos de data e botão Filtrar na tela de pedidos",
+      "objetivo": "A atendente consegue usar o filtro da etapa 1 pela tela.",
+      "arquivos": [
+        {"caminho": "web/src/paginas/Pedidos/Pedidos.jsx", "o_que": "dois CampoData e o botão Filtrar acima da tabela"},
+        {"caminho": "web/src/componentes/CampoData.jsx", "o_que": "componente novo, no formato do CampoTexto"}
+      ],
+      "instrucoes": {
+        "westim": "Faça o CampoData copiando a forma do CampoTexto (tv() para os estados). Converta com paraISO antes de chamar a API.",
+        "ohara": "No navegador: filtre janeiro, confira a tabela, teste campos vazios, de depois de ate, celular e teclado.",
+        "soares": "Veja se reaproveitou o CampoTexto e o utils de datas, e se não duplicou a chamada à API."
+      },
+      "pronto_quando": [
+        "filtrar por janeiro mostra só pedidos de janeiro",
+        "campos vazios mostram todos os pedidos"
+      ],
+      "casos_de_borda": ["de depois de ate mostra aviso e não chama a API", "período sem pedidos mostra o estado vazio"],
+      "atencao": ["os campos precisam de label (acessibilidade)"],
+      "commit": "feat: campos de período na tela de pedidos"
+    },
+    {
+      "id": 3,
+      "titulo": "Filtro guardado na URL",
+      "objetivo": "O filtro sobrevive ao F5 e pode ser compartilhado por link.",
+      "arquivos": [
+        {"caminho": "web/src/paginas/Pedidos/Pedidos.jsx", "o_que": "ler e gravar de e ate na query string"}
+      ],
+      "instrucoes": {
+        "westim": "Use useSearchParams do react-router, como a página de clientes faz com a busca.",
+        "ohara": "Filtre, dê F5 e confira; abra a URL com datas numa aba nova; abra com datas inválidas.",
+        "soares": "Veja se a leitura da URL trata datas inválidas sem quebrar a tela."
+      },
+      "pronto_quando": [
+        "depois do F5, o filtro continua aplicado",
+        "a URL com datas inválidas abre a tela sem filtro, sem erro"
+      ],
+      "casos_de_borda": ["URL com só uma data", "URL com data inválida"],
+      "atencao": [],
+      "commit": "feat: filtro de período guardado na url"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+[project]
+name = "nation-team"
+version = "0.1.0"
+description = "Equipe de agentes (planejador, dev, QA e revisor) que trabalha em qualquer repo, um commit por etapa."
+requires-python = ">=3.11"
+dependencies = [
+    "langgraph>=1.2",
+    "langgraph-checkpoint-sqlite>=3.2",
+    "pydantic>=2.10",
+    "pyyaml>=6",
+]
+
+[tool.uv]
+package = false  # não é uma lib para instalar: o bin/equipe roda direto da pasta

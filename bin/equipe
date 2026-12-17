@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# O motor da equipe. Na primeira vez, o uv cria o ambiente com as dependências (leva alguns segundos).
+set -euo pipefail
+RAIZ="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+export PYTHONPATH="$RAIZ${PYTHONPATH:+:$PYTHONPATH}"
+exec uv run --project "$RAIZ" --quiet python -m equipe "$@"

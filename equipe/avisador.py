@@ -1,0 +1,69 @@
+"""Encaixe 3: o avisador, ou seja, como o motor fala com você.
+
+O motor só diz o que aconteceu (o evento e os dados), e o avisador decide como mostrar.
+v1: imprime no terminal e guarda numa cópia em .equipe/execucoes/<id>/log.txt (o Deutner lê dali).
+v2: outro avisador, com a mesma assinatura, comenta no card do Jira.
+"""
+
+from datetime import datetime
+from pathlib import Path
+
+ARQUIVO_LOG: Path | None = None  # o CLI aponta para o log da execução
+
+
+def avisar_no_terminal(evento: str, **d) -> None:
+    onde = f"etapa {d['n']}/{d['total']}" if "n" in d else ""
+
+    match evento:
+        case "inicio":
+            texto = f"▶ execução {d['id']} · {d['tarefa']} · {d['total']} etapas · modo {d['modo']}"
+        case "preparado":
+            texto = f"   branch {d['branch']} (a partir de {d['base']})"
+        case "etapa":
+            texto = f"── {onde}: {d['etapa']['titulo']}"
+        case "trabalhando":
+            texto = f"   {d['agente']} (volta {d['volta']})"
+        case "feito":
+            texto = f"     {d['agente']} terminou em {_tempo(d['segundos'])} · ${d['custo']:.4f}"
+        case "reprovou":
+            motivo = d["motivo"].replace("\n", "\n       ")
+            texto = f"   ✗ {d['agente']} reprovou: {motivo}"
+        case "aprovada":
+            texto = f"   ✓ etapa {d['n']} aprovada e commitada ({d['hash']})"
+        case "pulada":
+            texto = f"   ⚠ etapa {d['n']} pulada: {d['motivo']}"
+        case "pausa":
+            texto = (
+                f"⏸ a etapa {d['etapa']} ({d['titulo']}) travou depois de {d['voltas']} voltas.\n"
+                f"   último motivo: {d['motivo']}\n"
+                f"   para responder: equipe responder {d['id']} tentar|pular|parar"
+            )
+        case "limite":
+            volta = f", volta às {d['volta_em']:%H:%M}" if d["volta_em"] else ""
+            texto = (
+                f"⏸ o limite do Claude acabou{volta}. O estado está salvo.\n"
+                f"   ({d['mensagem']})\n"
+                f"   para continuar depois: equipe retomar {d['id']}"
+            )
+        case "erro":
+            texto = f"✗ parei: {d['mensagem']}\n   depois de resolver: equipe retomar {d['id']}"
+        case "fim":
+            texto = f"■ fim: {len(d['concluidas'])} de {d['total']} etapas commitadas"
+            if d["puladas"]:
+                texto += f", puladas: {d['puladas']}"
+            if d["parou"]:
+                texto += " (você mandou parar)"
+            texto += f" · gasto: ${d['custo']:.4f} (equivalente na API)"
+        case _:
+            texto = f"{evento}: {d}"
+
+    linha = f"[{datetime.now():%H:%M:%S}] {texto}"
+    print(linha, flush=True)
+    if ARQUIVO_LOG:
+        with ARQUIVO_LOG.open("a", encoding="utf-8") as f:
+            f.write(linha + "\n")
+
+
+def _tempo(segundos: float) -> str:
+    m, s = divmod(int(segundos), 60)
+    return f"{m}min{s:02d}s" if m else f"{s}s"
