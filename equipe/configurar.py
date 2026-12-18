@@ -98,6 +98,12 @@ def checar() -> int:
     tudo_ok &= _item(f"imagem da caixa ({caixa.IMAGEM})", imagem_ok,
                      "a caixa já montada, com Node, Chromium, Claude Code e o motor. Monta uma vez (alguns minutos, uns 4 GB)",
                      "equipe configurar   (ou só a imagem: docker build -t " f"{caixa.IMAGEM} -f {caixa.RAIZ}/docker/Dockerfile {caixa.RAIZ})")
+    if imagem_ok:
+        rede = " (pela rede do computador)" if caixa.rede() else ""
+        tudo_ok &= _item(f"internet na caixa{rede}", caixa.internet_na_caixa(),
+                         "a caixa clona o repo, fala com o Claude e abre os PRs pela internet",
+                         "no Linux, isso costuma ser a VPN (o FortiClient, por exemplo): desligue a VPN, "
+                         f"ou ponha a linha EQUIPE_REDE=host em {caixa.SEGREDOS} (ou rode `equipe configurar`, que oferece)")
 
     print("\nTudo pronto." if tudo_ok else "\nOs itens com ✗ explicam o que falta e o comando para resolver.")
     return 0 if tudo_ok else 1
@@ -161,6 +167,8 @@ def configurar(perfil: str | None = None) -> int:
     print("\n" + "─" * 70)
     print(f"{5 if perfil else 4}. Jira (opcional): para a equipe pegar sozinha os cards do Jira.\n")
     segredos.update(_jira(atuais))
+    if atuais.get("EQUIPE_REDE"):  # a escolha do passo da imagem (a rede da caixa), de uma vez anterior
+        segredos["EQUIPE_REDE"] = atuais["EQUIPE_REDE"]
 
     arquivo.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     arquivo.write_text("".join(f"{k}={v}\n" for k, v in segredos.items()))
@@ -199,6 +207,18 @@ def configurar(perfil: str | None = None) -> int:
             print("✗ A imagem não foi montada. Veja o erro acima e rode `equipe configurar` de novo.")
             return 1
         print("✓ Imagem pronta.")
+    if subprocess.run(["docker", "image", "inspect", caixa.IMAGEM], capture_output=True).returncode == 0:
+        if caixa.internet_na_caixa():
+            print("   ✓ A caixa alcança a internet.")
+        else:
+            print("\n   ✗ A caixa não alcança a internet. No Linux, isso costuma ser a VPN (o FortiClient, por exemplo).")
+            print("   Dá para a caixa usar a rede do computador: aí ela sai pela VPN, como os outros programas.")
+            print("   O preço: ela também enxerga os serviços abertos só neste computador (os do localhost).")
+            if _escolha("   Usar a rede do computador?", ["s", "n"], "s") == "s":
+                segredos["EQUIPE_REDE"] = "host"
+                arquivo.write_text("".join(f"{k}={v}\n" for k, v in segredos.items()))
+                print("   ✓ Pronto: a caixa alcança a internet." if caixa.internet_na_caixa() else
+                      "   ✗ Nem assim: confira a sua conexão e rode `equipe configurar --checar`.")
 
     atalho = Path.home() / ".local" / "bin" / "equipe"
     if atalho.is_symlink() and "/plugins/cache/" in os.readlink(atalho):

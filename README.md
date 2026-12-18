@@ -85,13 +85,18 @@ Com o Jira ligado num perfil (no `equipe configurar`), a equipe pega os cards at
 - **O limite:** se o limite do Claude acabar no meio, a rodada para, e a próxima continua de onde parou.
 - **A coluna:** se você escolher uma coluna no `configurar` (ex.: Code Review), a equipe move o card para ela no fim.
 - Só roda uma rodada por vez na máquina. Para outro filtro de cards, ponha `JIRA_JQL=...` no arquivo do perfil (o padrão é `assignee = currentUser() AND statusCategory != Done`).
+- **Uma máquina por conta robô:** a caixa do card fica na máquina que começou, e o comentário "comecei" diz qual é. Se outra máquina rodar a mesma conta, ela deixa o card com quem começou (no mesmo minuto, fica quem comentou primeiro).
 - O token do Jira não entra na caixa: só o `equipe jira`, fora dela, fala com o Jira.
 
-Para rodar sozinho em horários fixos, basta uma linha no cron. Por exemplo, de segunda a sexta, às 8h e às 13h:
+Para rodar sozinho em horários fixos, basta uma linha no cron (`crontab -e`). Por exemplo, de segunda a sexta, às 8h e às 13h:
 
 ```
 0 8,13 * * 1-5 ~/.local/bin/equipe jira >> ~/.equipe/jira.log 2>&1
 ```
+
+O cron não precisa de terminal aberto, mas o computador precisa estar ligado (e o Docker rodando) na hora. Se estiver desligado, aquela rodada não acontece, e a próxima pega tudo o que ficou. Se ele desligar no meio de um card, a próxima rodada continua de onde parou.
+
+**VPN no Linux:** algumas VPNs (o FortiClient, por exemplo) deixam a caixa sem internet. O `equipe configurar --checar` avisa, e o `equipe configurar` oferece a saída: a caixa usar a rede do computador (`EQUIPE_REDE=host` nos segredos). O preço é que a caixa também enxerga os serviços abertos só no computador (os do localhost).
 
 ## Os fluxos
 

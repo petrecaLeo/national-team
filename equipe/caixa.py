@@ -57,7 +57,23 @@ def problemas() -> list[str]:
             faltando.append(f"{', '.join(cortados)} do perfil {nome} foi colado pela metade: rode `{comando}` (Enter mantém os outros)")
     if subprocess.run(["docker", "image", "inspect", IMAGEM], capture_output=True).returncode != 0:
         faltando.append(f"falta a imagem {IMAGEM}: rode `equipe configurar` (ele monta a imagem)")
+    elif not faltando and not internet_na_caixa():
+        faltando.append("a caixa não alcança a internet. No Linux, isso costuma ser a VPN (o FortiClient, por exemplo): "
+                        f"desligue a VPN, ou ponha a linha EQUIPE_REDE=host em {SEGREDOS} para a caixa usar a rede do computador")
     return faltando
+
+
+def rede() -> list[str]:
+    """EQUIPE_REDE=host nos segredos: a caixa usa a rede do computador (para quando a VPN deixa a caixa sem internet)."""
+    return ["--network", "host"] if ler_env(SEGREDOS).get("EQUIPE_REDE", "").strip() == "host" else []
+
+
+def internet_na_caixa() -> bool:
+    teste = ["docker", "run", "--rm", *rede(), "--entrypoint", "sh", IMAGEM, "-c", "getent hosts github.com >/dev/null"]
+    try:
+        return subprocess.run(teste, capture_output=True, timeout=60).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
 
 
 def ler_env(arquivo: Path) -> dict:
@@ -179,6 +195,7 @@ def _rodar(caixa_id: str, comando: list[str], montagens: list[str], segredos: Pa
         "-e", f"TZ={_fuso()}",  # o relógio da caixa no seu fuso (sem isso, é UTC)
         "-e", f"EQUIPE_PRS_PADRAO={','.join(prs_padrao())}",  # o padrão de PR que você escolheu
         "--shm-size", "1g",  # o Chromium precisa de memória compartilhada
+        *rede(),
         "-v", f"{CAIXAS / caixa_id}:/caixa",
         *montagens,
         IMAGEM, *comando,

@@ -11,6 +11,9 @@
 4. Comenta que começou, roda a caixa com o Rodrigues e comenta o resultado: os PRs, as decisões e o que ficou para a
    pessoa. Com JIRA_MOVER_PARA no perfil, também move o card para essa coluna.
 
+Uma conta robô deve rodar numa máquina só. Se duas rodarem, o comentário "comecei" diz a máquina, e a outra deixa o
+card com quem começou (no mesmo minuto, fica quem comentou primeiro).
+
 As credenciais (JIRA_URL, JIRA_EMAIL, JIRA_TOKEN) ficam no perfil, guardadas pelo `equipe configurar`, e não entram
 na caixa: só este módulo, aqui fora, fala com o Jira. Usa a API REST v3 do Jira Cloud.
 """
@@ -20,6 +23,7 @@ import fcntl
 import json
 import os
 import re
+import socket
 import shutil
 import subprocess
 import tempfile
@@ -33,6 +37,7 @@ from .claude import ErroClaude, LimiteAcabou, chamar_claude
 
 JQL_PADRAO = "assignee = currentUser() AND statusCategory != Done ORDER BY priority DESC, created ASC"
 MARCA = "🤖 national-team · "
+MAQUINA = os.environ.get("EQUIPE_MAQUINA") or socket.gethostname()  # vai no "comecei": a caixa do card mora aqui
 MODELO_REPO = "claude-sonnet-5-5"  # escolhe o repo quando o card não diz
 EXEMPLO = caixa.RAIZ / "exemplos" / "plano_exemplo.json"  # o plano dos testes sem IA (--falso)
 
@@ -94,8 +99,13 @@ class Jira:
             if not r.get("comments") or len(todos) >= r.get("total", 0):
                 return todos
 
-    def comentar(self, chave: str, situacao: str, blocos: list) -> None:
-        self.pedir("POST", f"/rest/api/3/issue/{chave}/comment", {"body": _adf(MARCA + situacao, blocos)})
+    def comentar(self, chave: str, situacao: str, blocos: list) -> str:
+        """Devolve o id do comentário. "comecei" e "pausa" levam o nome da máquina: a caixa do card fica nela."""
+        titulo = MARCA + situacao + (f" · máquina {MAQUINA}" if situacao in ("comecei", "pausa") else "")
+        return self.pedir("POST", f"/rest/api/3/issue/{chave}/comment", {"body": _adf(titulo, blocos)}).get("id", "")
+
+    def apagar_comentario(self, chave: str, id_: str) -> None:
+        self.pedir("DELETE", f"/rest/api/3/issue/{chave}/comment/{id_}")
 
     def mover(self, chave: str, coluna: str) -> bool:
         """Move o card pela transição que leva à coluna (pelo nome da transição ou do status de destino)."""
@@ -155,6 +165,10 @@ def _rodada_do_perfil(nome: str, arquivo: Path, falso: bool, so_listar: bool) ->
         print(f"  {card['key']} · {SITUACOES[sit]} · {card['fields'].get('summary', '')[:70]}", flush=True)
         if so_listar or sit in ("esperando", "feita"):
             continue
+        dona = maquina_do_card(comentarios, eu["accountId"])
+        if sit == "continuar" and dona and dona != MAQUINA:
+            print(f"    quem começou foi a máquina {dona}, e a caixa dele está lá: deixo com ela", flush=True)
+            continue
         try:
             codigo = fazer_card(jira, nome, env, card, comentarios, eu["accountId"], sit == "continuar", falso)
         except LimiteAcabou:
@@ -187,6 +201,32 @@ def situacao(comentarios: list[dict], eu_id: str) -> str:
     return "feita"
 
 
+def maquina_do_card(comentarios: list[dict], eu_id: str) -> str | None:
+    """A máquina do último "comecei"/"pausa" da equipe (None nos comentários de antes de existir a marca)."""
+    dona = None
+    for c in comentarios:
+        if c.get("author", {}).get("accountId") == eu_id:
+            achou = re.search(r"national-team · (\w+)(?: · máquina (\S+))?", texto_adf(c.get("body")))
+            if achou:
+                dona = achou.group(2) if achou.group(1) in ("comecei", "pausa") else None
+    return dona
+
+
+def _primeiro_a_comecar(comentarios: list[dict], eu_id: str) -> str | None:
+    """Entre os "comecei" seguidos do fim da lista (duas máquinas no mesmo minuto), a máquina do primeiro."""
+    primeiro = None
+    for c in reversed(comentarios):
+        if c.get("author", {}).get("accountId") != eu_id:
+            continue
+        achou = re.search(r"national-team · (\w+)(?: · máquina (\S+))?", texto_adf(c.get("body")))
+        if not achou:
+            continue
+        if achou.group(1) != "comecei":
+            break
+        primeiro = achou.group(2)
+    return primeiro
+
+
 def fazer_card(jira: Jira, perfil: str, env: dict, card: dict, comentarios: list[dict], eu_id: str,
                continuar: bool, falso: bool) -> int | None:
     """Faz um card na caixa e comenta o resultado. Devolve o código da caixa (None se só perguntou algo)."""
@@ -217,9 +257,14 @@ def fazer_card(jira: Jira, perfil: str, env: dict, card: dict, comentarios: list
         repo = f"https://github.com/{repo}.git"
 
     nome_repo = repo.split("github.com/", 1)[-1].removesuffix(".git")
-    jira.comentar(chave, "comecei", [
+    meu = jira.comentar(chave, "comecei", [
         f"Vou fazer este card no repo {nome_repo}. O Rodrigues planeja, o Westim programa, a Ohara testa e o Soares "
         "revisa, uma etapa por commit. Quando terminar, comento aqui com os PRs."])
+    primeiro = _primeiro_a_comecar(jira.comentarios(chave), eu_id)
+    if primeiro and primeiro != MAQUINA:  # outra máquina pegou o mesmo card agora há pouco: fica com ela
+        jira.apagar_comentario(chave, meu)
+        print(f"    a máquina {primeiro} pegou este card no mesmo minuto: deixo com ela", flush=True)
+        return None
     caixa_id = datetime.now().strftime("%Y%m%d-%H%M%S")
     with tempfile.TemporaryDirectory() as tmp:
         tarefa = Path(tmp) / "tarefa.md"

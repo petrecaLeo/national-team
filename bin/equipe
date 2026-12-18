@@ -3,4 +3,6 @@
 set -euo pipefail
 RAIZ="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 export PYTHONPATH="$RAIZ${PYTHONPATH:+:$PYTHONPATH}"
+# O cron roda com um PATH mínimo: inclui onde o uv, o claude, o gh e o docker costumam ser instalados.
+export PATH="$PATH:$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin"
 exec uv run --project "$RAIZ" --quiet python -m equipe "$@"

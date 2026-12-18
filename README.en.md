@@ -87,13 +87,18 @@ With Jira turned on in a profile (in `equipe configurar`), the team picks up the
 - **The limit:** if the Claude limit runs out midway, the round stops, and the next one picks up where it left off.
 - **The column:** if you choose a column in `configurar` (e.g. Code Review), the team moves the card there at the end.
 - Only one round runs at a time on the machine. For a different card filter, put `JIRA_JQL=...` in the profile file (the default is `assignee = currentUser() AND statusCategory != Done`).
+- **One machine per robot account:** a card's box lives on the machine that started it, and the "comecei" (started) comment names that machine. If another machine runs the same account, it leaves the card to the one that started it (within the same minute, the first to comment keeps it).
 - The Jira token never enters the box: only `equipe jira`, outside it, talks to Jira.
 
-To run on a schedule, one cron line is enough. For example, Monday to Friday at 8am and 1pm:
+To run on a schedule, one cron line is enough (`crontab -e`). For example, Monday to Friday at 8am and 1pm:
 
 ```
 0 8,13 * * 1-5 ~/.local/bin/equipe jira >> ~/.equipe/jira.log 2>&1
 ```
+
+Cron needs no open terminal, but the computer has to be on (with Docker running) at that time. If it's off, that round is skipped and the next one picks up whatever is left. If it shuts down in the middle of a card, the next round resumes where it stopped.
+
+**VPN on Linux:** some VPNs (FortiClient, for example) leave the box without internet. `equipe configurar --checar` warns about it, and `equipe configurar` offers the way out: the box uses the computer's network (`EQUIPE_REDE=host` in the secrets). The trade-off is that the box also sees services open only on the computer (the localhost ones).
 
 ## The flows
 
