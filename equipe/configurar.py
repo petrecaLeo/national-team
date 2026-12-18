@@ -97,7 +97,7 @@ def checar() -> int:
     imagem_ok = docker_ok and subprocess.run(["docker", "image", "inspect", caixa.IMAGEM], capture_output=True).returncode == 0
     tudo_ok &= _item(f"imagem da caixa ({caixa.IMAGEM})", imagem_ok,
                      "a caixa já montada, com Node, Chromium, Claude Code e o motor. Monta uma vez (alguns minutos, uns 4 GB)",
-                     "equipe configurar   (ou só a imagem: docker build -t " f"{caixa.IMAGEM} -f {caixa.RAIZ}/docker/Dockerfile {caixa.RAIZ})")
+                     "equipe configurar   (ou só a imagem: docker build --network host -t " f"{caixa.IMAGEM} -f {caixa.RAIZ}/docker/Dockerfile {caixa.RAIZ})")
     if imagem_ok:
         rede = " (pela rede do computador)" if caixa.rede() else ""
         tudo_ok &= _item(f"internet na caixa{rede}", caixa.internet_na_caixa(),

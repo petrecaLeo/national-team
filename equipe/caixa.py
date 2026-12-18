@@ -123,7 +123,8 @@ def prs_padrao() -> list[str]:
 
 
 def construir_imagem() -> int:
-    return subprocess.call(["docker", "build", "-t", IMAGEM, "-f", str(RAIZ / "docker" / "Dockerfile"), str(RAIZ)])
+    # --network host: a montagem baixa pacotes, e algumas VPNs (o FortiClient no Linux) deixam a rede do Docker sem internet
+    return subprocess.call(["docker", "build", "--network", "host", "-t", IMAGEM, "-f", str(RAIZ / "docker" / "Dockerfile"), str(RAIZ)])
 
 
 def abrir(origem: str, tarefa: Path | None = None, plano: Path | None = None, falso: bool = False,

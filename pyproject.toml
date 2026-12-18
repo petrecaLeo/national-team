@@ -1,6 +1,6 @@
 [project]
 name = "national-team"
-version = "0.2.8"
+version = "0.2.9"
 description = "Equipe de agentes (planejador, dev, QA e revisor) que trabalha em qualquer repo, um commit por etapa."
 requires-python = ">=3.11"
 dependencies = [
