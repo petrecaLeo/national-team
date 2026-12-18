@@ -83,6 +83,7 @@ Com o Jira ligado num perfil (no `equipe configurar`), a equipe pega os cards at
 - **O repo:** se o card tem o link do GitHub (ou `dono/repo`, de um dos donos do perfil), vale esse. Se não tem, uma chamada curta ao Claude compara o card com os repos dos donos do perfil. Sem certeza, ela pergunta no card em vez de chutar.
 - **Os comentários:** a equipe comenta quando começa e quando termina, com os PRs, as etapas que ficaram de fora, as decisões que tomou e o que ficou com você. Se faltar informação (o repo, ou a tarefa estiver vaga), ela pergunta no card e tenta de novo quando alguém responder nos comentários.
 - **O limite:** se o limite do Claude acabar no meio, a rodada para, e a próxima continua de onde parou.
+- **As quedas:** se a máquina desligar no meio, a próxima rodada continua de onde parou. Se a rede, a VPN ou a API caírem, a equipe comenta o erro e a etapa em que parou, e continua dali quando alguém responder no card. Se o push falhar no fim (depois de 3 tentativas), a resposta refaz só o push e os PRs.
 - **A coluna:** se você escolher uma coluna no `configurar` (ex.: Code Review), a equipe move o card para ela no fim.
 - Só roda uma rodada por vez na máquina. Para outro filtro de cards, ponha `JIRA_JQL=...` no arquivo do perfil (o padrão é `assignee = currentUser() AND statusCategory != Done`).
 - **Uma máquina por conta robô:** a caixa do card fica na máquina que começou, e o comentário "comecei" diz qual é. Se outra máquina rodar a mesma conta, ela deixa o card com quem começou (no mesmo minuto, fica quem comentou primeiro).

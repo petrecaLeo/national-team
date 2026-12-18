@@ -5,8 +5,10 @@ Cada etapa do plano de exemplo tem um roteiro: quantas vezes a Ohara e o Soares 
 """
 
 import os
+import time
 
-from .claude import LimiteAcabou
+from .app import AmbienteComProblema
+from .claude import ErroClaude, LimiteAcabou
 
 # id da etapa → quantas vezes cada um reprova antes de aprovar (casa com exemplos/plano_exemplo.json)
 ROTEIRO = {
@@ -25,6 +27,11 @@ def westim(etapa: dict, estado: dict) -> dict:
     # Para testar o "limite acabou": SIMULAR_LIMITE=2 faz o Westim estourar na etapa 2.
     if os.environ.get("SIMULAR_LIMITE") == str(etapa["id"]):
         raise LimiteAcabou("You've hit your limit · resets 3pm (simulado)")
+    # Para testar a luz caindo no meio: SIMULAR_DEMORA=8 faz o Westim levar 8 s em cada etapa.
+    time.sleep(float(os.environ.get("SIMULAR_DEMORA", "0")))
+    # Para testar uma queda (a rede, a VPN, a API): SIMULAR_ERRO=2 faz o Westim falhar na etapa 2.
+    if os.environ.get("SIMULAR_ERRO") == str(etapa["id"]):
+        raise ErroClaude("não consegui falar com a API do Claude (simulado)")
     return {"resumo": f"(falso) fiz: {etapa['titulo']}", "arquivos": [], "decisoes": []}
 
 
@@ -61,5 +68,7 @@ def descartar(etapa: dict, estado: dict) -> None:
 
 
 def entregar(estado: dict) -> dict:
+    if os.environ.get("SIMULAR_PUSH") == "falha":  # como a entrega de verdade quando o push falha
+        raise AmbienteComProblema("o push falhou: could not resolve host github.com (simulado)")
     return {"branch": estado["plano"]["branch"], "push": False, "prs": [], "comando": None,
             "erro": "(falso) não entreguei nada", "resumo": "(falso)"}

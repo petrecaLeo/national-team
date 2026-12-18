@@ -201,6 +201,8 @@ def _rodar(caixa_id: str, comando: list[str], montagens: list[str], segredos: Pa
         *montagens,
         IMAGEM, *comando,
     ]
+    # Se a máquina caiu no meio, pode ter sobrado a caixa parada com este nome: sem tirar, o docker run recusa.
+    subprocess.run(["docker", "rm", f"national-team-{caixa_id}"], capture_output=True)  # sem -f: nunca uma que está rodando
     codigo = subprocess.call(docker, env={**os.environ, **levar})
     _anotar_codigo(CAIXAS / caixa_id, codigo)
     return codigo

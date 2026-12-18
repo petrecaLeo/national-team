@@ -12,7 +12,10 @@ ele é usado pelo gh e pelo git.
 
 import os
 import subprocess
+import time
 from pathlib import Path
+
+from .app import AmbienteComProblema
 
 
 def entregar(estado: dict) -> dict:
@@ -30,10 +33,15 @@ def entregar(estado: dict) -> dict:
         return saida
 
     env = _ambiente_com_token()
-    push = subprocess.run(["git", "push", "--set-upstream", "origin", branch], cwd=repo, capture_output=True, text=True, env=env, timeout=300)
-    if push.returncode != 0:
-        saida["erro"] = f"o push falhou: {(push.stderr or push.stdout).strip()[-500:]}"
-        return saida
+    for tentativa in range(3):  # uma queda rápida da rede (ou da VPN) não derruba a entrega
+        push = subprocess.run(["git", "push", "--set-upstream", "origin", branch], cwd=repo, capture_output=True, text=True, env=env, timeout=300)
+        if push.returncode == 0:
+            break
+        if tentativa < 2:
+            time.sleep(30)
+    else:
+        # As etapas estão commitadas: parar com erro (em vez de terminar) deixa o `retomar` refazer só a entrega.
+        raise AmbienteComProblema(f"o push falhou: {(push.stderr or push.stdout).strip()[-500:]}")
     saida["push"] = True
 
     if not entrega["prs_para"]:

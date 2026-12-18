@@ -170,7 +170,7 @@ def _rodada_do_perfil(nome: str, arquivo: Path, falso: bool, so_listar: bool) ->
             print(f"    quem começou foi a máquina {dona}, e a caixa dele está lá: deixo com ela", flush=True)
             continue
         try:
-            codigo = fazer_card(jira, nome, env, card, comentarios, eu["accountId"], sit == "continuar", falso)
+            codigo = fazer_card(jira, nome, env, card, comentarios, eu["accountId"], sit, falso)
         except LimiteAcabou:
             print("    o limite do Claude acabou antes de começar: o card fica para a próxima rodada")
             return False
@@ -228,10 +228,12 @@ def _primeiro_a_comecar(comentarios: list[dict], eu_id: str) -> str | None:
 
 
 def fazer_card(jira: Jira, perfil: str, env: dict, card: dict, comentarios: list[dict], eu_id: str,
-               continuar: bool, falso: bool) -> int | None:
+               sit: str, falso: bool) -> int | None:
     """Faz um card na caixa e comenta o resultado. Devolve o código da caixa (None se só perguntou algo)."""
     chave = card["key"]
-    antiga = _caixa_do_card(perfil, chave) if continuar else None
+    antiga = _caixa_do_card(perfil, chave) if sit in ("continuar", "respondida") else None
+    if sit == "respondida" and not _da_para_retomar(antiga):
+        antiga = None  # responderam a uma pergunta (ou ela parou antes do plano): começa de novo, com a resposta
     if antiga and not (antiga / "repo").exists():  # a caixa terminou, mas o comentário do fim não chegou ao card
         codigo = json.loads((antiga / "caixa.json").read_text()).get("codigo", 1)
         comentar_resultado(jira, chave, antiga, codigo, env.get("JIRA_MOVER_PARA", ""))
@@ -239,8 +241,8 @@ def fazer_card(jira: Jira, perfil: str, env: dict, card: dict, comentarios: list
     if antiga and _rodando(antiga.name):
         print(f"    a caixa {antiga.name} deste card ainda está rodando: deixo como está")
         return None
-    if antiga and "inicio" in _eventos(antiga):  # a equipe já tinha começado: continua dali
-        jira.comentar(chave, "comecei", ["Continuo de onde parei."])
+    if _da_para_retomar(antiga):  # a equipe já tinha começado: continua dali, com o que já foi feito
+        jira.comentar(chave, "comecei", [f"Continuo de onde parei: {_onde_parou(_eventos(antiga))}."])
         codigo = caixa.retomar(antiga.name)
         comentar_resultado(jira, chave, antiga, codigo, env.get("JIRA_MOVER_PARA", ""))
         return codigo
@@ -279,8 +281,8 @@ def fazer_card(jira: Jira, perfil: str, env: dict, card: dict, comentarios: list
 def comentar_resultado(jira: Jira, chave: str, pasta: Path, codigo: int, mover: str) -> None:
     ev = _eventos(pasta)
     if codigo == 2:
-        jira.comentar(chave, "pausa", ["O limite do Claude acabou no meio. O que já foi feito está salvo: "
-                                       "continuo de onde parei na próxima rodada."])
+        jira.comentar(chave, "pausa", [f"O limite do Claude acabou {_onde_parou(ev)}. O que já foi feito está salvo: "
+                                       "continuo daí na próxima rodada."])
         return
     if codigo == 4:
         jira.comentar(chave, "pergunta", [
@@ -290,8 +292,12 @@ def comentar_resultado(jira: Jira, chave: str, pasta: Path, codigo: int, mover: 
     entregue = ev.get("entregue", {})
     if codigo != 0 or not entregue.get("push"):
         motivo = entregue.get("erro") or ev.get("erro", {}).get("mensagem") or "a caixa parou sem dizer o motivo"
-        jira.comentar(chave, "parei", [f"Não consegui terminar: {motivo[:600]}",
-                                       "Quando der para tentar de novo, responda aqui nos comentários."])
+        if _da_para_retomar(pasta):
+            depois = [f"Parei {_onde_parou(ev)}, e o que já foi feito está salvo.",
+                      "Quando der para tentar de novo, responda aqui nos comentários: continuo de onde parei."]
+        else:
+            depois = ["Quando der para tentar de novo, responda aqui nos comentários."]
+        jira.comentar(chave, "parei", [f"Não consegui terminar: {motivo[:600]}", *depois])
         return
 
     plano = ev.get("planejado", {}).get("plano") or {}
@@ -511,6 +517,23 @@ def _caixa_do_card(perfil: str, chave: str) -> Path | None:
         if (info.get("card") or {}) == {"perfil": perfil, "chave": chave}:
             return dados.parent if (dados.parent / "repo").exists() or "codigo" in info else None
     return None
+
+
+def _da_para_retomar(pasta: Path | None) -> bool:
+    """A caixa ainda tem o clone e a equipe já tinha começado as etapas (o plano está pronto e salvo)."""
+    return bool(pasta) and (pasta / "repo").exists() and "inicio" in _eventos(pasta)
+
+
+def _onde_parou(ev: dict) -> str:
+    """"na etapa 2 de 3 (título)", pelos eventos da caixa."""
+    t = ev.get("trabalhando")
+    if not t:
+        return "antes da primeira etapa"
+    feita = max(ev.get("aprovada", {}).get("n", 0), ev.get("pulada", {}).get("n", 0))  # a última resolvida
+    if feita >= t["n"]:
+        return f"depois da etapa {feita} de {t['total']}" + (", na entrega (push e PRs)" if feita == t["total"] else "")
+    titulo = (t.get("etapa") or {}).get("titulo", "")
+    return f"na etapa {t['n']} de {t['total']}" + (f" ({titulo})" if titulo else "")
 
 
 def _rodando(caixa_id: str) -> bool:
